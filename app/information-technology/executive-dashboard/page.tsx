@@ -24,7 +24,7 @@ interface Latest { period: string; recorder_name: string | null; meeting_date: s
 interface KindRow { kind: Kind; held: number; in_use: number; repair: number; expired: number; soon: number; value: number }
 interface AssetTop { noid: string; name: string | null; kind: Kind; department: string | null; score: number; level: RiskLevel; treatment: string; due_date: string | null; overdue: boolean }
 interface Assets {
-  totals: { held: number; value: number; disposed: number; in_use: number; repair: number; pending: number; expired: number; soon: number; unknown_age: number; open_repairs: number; frequent_repairs: number }
+  totals: { held: number; value: number; in_use: number; repair: number; pending: number; expired: number; soon: number; unknown_age: number; open_repairs: number; frequent_repairs: number }
   kinds: KindRow[]; by_fy: { fy: number; count: number; value: number }[]; departments: { department: string; held: number; expired: number }[]
   risk: { overall: Record<RiskLevel, number>; overall_suggested: Record<RiskLevel, number>; overall_kinds: { kind: Kind; levels: Record<RiskLevel, number> }[]; assessed: number; levels: Record<RiskLevel, number>; treatments: Record<string, number>; overdue: number; review_due: number; top: AssetTop[] }
 }
@@ -201,7 +201,7 @@ const PageContent = ({ isDark }: { isDark: boolean }) => {
       </>}
 
       {/* ── ทรัพย์สินงาน IT ── */}
-      <Section icon={<FaWarehouse />} title="ทะเบียนทรัพย์สินงาน IT (ครุภัณฑ์คอมพิวเตอร์)" extra={A && <Text type="secondary">ถือครองอยู่ {num(A.totals.held)} รายการ · ออกจากทะเบียนแล้ว {num(A.totals.disposed)}</Text>} />
+      <Section icon={<FaWarehouse />} title="ทะเบียนทรัพย์สินงาน IT (ครุภัณฑ์คอมพิวเตอร์)" extra={A && <Text type="secondary">ถือครองอยู่ {num(A.totals.held)} รายการ</Text>} />
       {!A ? <Card style={card}><Result status="warning" title={data.asset_error ?? 'ไม่มีข้อมูลทะเบียนครุภัณฑ์'} subTitle="ส่วนทะเบียนความเสี่ยงด้านบนยังใช้ได้ตามปกติ" /></Card> : <>
         <Row gutter={[16, 16]} className="mb-4" data-testid="ex-asset-cards">
           <Col xs={12} lg={6}><StatCard accent="cyan" isDark={isDark} label="ครุภัณฑ์ที่ถือครองอยู่" value={num(A.totals.held)} suffix="รายการ" icon={<FaWarehouse />}
