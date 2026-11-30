@@ -213,15 +213,19 @@ const PageContent = ({ isDark }: { isDark: boolean }) => {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [rb, ra, rr] = await Promise.all([fetch('/api/v1/it/bia'), fetch('/api/v1/it/assets'), fetch('/api/v1/it/asset-risks')])
+      // ทะเบียน BIA เร็ว — รอก่อนเพื่อรู้ key ที่บันทึกไว้ แล้วดึงครุภัณฑ์ทุกแหล่งพร้อมกัน (ไม่รอทะเบียนคอมพิวเตอร์ก่อน)
+      const ra = fetch('/api/v1/it/assets'), rr = fetch('/api/v1/it/asset-risks')
+      ra.catch(() => null); rr.catch(() => null)
+      const rb = await fetch('/api/v1/it/bia')
       if (rb.status === 403) { setDenied(true); return }
-      const [jb, ja, jr] = await Promise.all([rb.json(), ra.json(), rr.json()])
+      const jb = await rb.json()
       if (!jb.success) throw new Error(jb.message || 'โหลดทะเบียน BIA ไม่สำเร็จ')
-      // ครุภัณฑ์เป้าหมายนอกหมวดคอมพิวเตอร์ + ตัวที่บันทึกไว้แล้วแต่ไม่อยู่ในหมวดคอมพิวเตอร์ (เช่น เครื่องมือแพทย์)
+      // ครุภัณฑ์เป้าหมายนอกหมวดคอมพิวเตอร์ + ตัวที่บันทึกไว้แล้ว (backend คืนเฉพาะ key ที่อยู่นอกหมวดคอมพิวเตอร์ เช่น เครื่องมือแพทย์)
+      const saved = [...new Set((jb.data as Service[]).flatMap(s => s.asset_keys))].slice(0, 200)
+      const rt = fetch(`/api/v1/it/bia/assets${saved.length ? `?keys=${encodeURIComponent(saved.join(','))}` : ''}`).then(r => r.json()).catch(() => ({ success: false }))
+      const [ja, jr, jt] = await Promise.all([ra.then(r => r.json()), rr.then(r => r.json()), rt])
       const itAssets: BiaAsset[] = ja.success ? ja.data : []
       const itKeys = new Set(itAssets.map(a => a.key))
-      const missing = [...new Set((jb.data as Service[]).flatMap(s => s.asset_keys))].filter(k => !itKeys.has(k)).slice(0, 200)
-      const jt = await fetch(`/api/v1/it/bia/assets${missing.length ? `?keys=${encodeURIComponent(missing.join(','))}` : ''}`).then(r => r.json()).catch(() => ({ success: false }))
       const others: BiaAsset[] = jt.success ? jt.data : []
       setServices(jb.data); setAssets([...itAssets, ...others.filter(a => !itKeys.has(a.key))]); setRisks(jr.success ? jr.data : [])
       if (!ja.success) message.warning('โหลดทะเบียนครุภัณฑ์ไม่สำเร็จ — ส่วนความเสี่ยงของครุภัณฑ์จะไม่แสดง')
