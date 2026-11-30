@@ -101,15 +101,6 @@ const MiniStat = ({ label, value, unit, color }: {
 )
 
 type LeaveType = { id: number; code?: string; name_th: string; requires_document_after_days: number | null }
-type Entitlement = {
-  id: number
-  leave_type_id: number
-  user_type_id: number
-  max_days_per_year: number | null
-  min_service_months: number
-  carry_over: boolean
-  carry_over_max_days: number | null
-}
 
 const LeavePageContent = () => {
   const { message, modal } = App.useApp()
@@ -165,7 +156,6 @@ const LeavePageContent = () => {
   }, [editId, form, message])
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([])
   const [leaveTypesLoading, setLeaveTypesLoading] = useState(false)
-  const [entitlements, setEntitlements] = useState<Entitlement[]>([])
   // HR / ADMIN ทำรายการลาแทนบุคลากรได้ (รวมลาพักผ่อนย้อนหลัง) — ผู้ใช้ทั่วไปยื่นได้เฉพาะของตัวเอง
   const [me, setMe] = useState<{ id: number | null; isHr: boolean }>({ id: null, isHr: false })
   useEffect(() => {
@@ -251,15 +241,6 @@ const LeavePageContent = () => {
       .finally(() => setLeaveTypesLoading(false))
   }, [message, subjectQs])
 
-  useEffect(() => {
-    const userTypeId = onBehalfId ? applicant?.user_type_id : Cookies.get('user_type_id')
-    if (!userTypeId) { void Promise.resolve().then(() => setEntitlements([])); return }
-    fetch(`/api/v1/hr/leave-entitlements/${userTypeId}`)
-      .then(res => res.json())
-      .then(json => { if (json.success) setEntitlements(json.data) })
-      .catch(() => message.error('ไม่สามารถโหลดสิทธิ์การลาได้'))
-  }, [message, onBehalfId, applicant?.user_type_id])
-
   const currentLeaveTypeInfo = leaveTypes.find(t => t.id === leaveType) ?? null
   const requiresDoc = currentLeaveTypeInfo?.requires_document_after_days
 
@@ -278,11 +259,6 @@ const LeavePageContent = () => {
   const disabledPastDate = (current: dayjs.Dayjs) =>
     (blockBackdate && current.isBefore(dayjs(), 'day'))
     || (maxAdvanceDays != null && current.isAfter(dayjs().add(maxAdvanceDays, 'day'), 'day'))
-
-  // หา entitlement ของประเภทการลาที่เลือก (ใช้ min_service_months น้อยที่สุดเป็นฐาน)
-  const currentEntitlement = entitlements
-    .filter(e => e.leave_type_id === leaveType)
-    .sort((a, b) => a.min_service_months - b.min_service_months)[0] ?? null
 
   // คำนวณจำนวนวันลา
   const handleValuesChange = (changedValues: any, allValues: any) => {
@@ -320,7 +296,11 @@ const LeavePageContent = () => {
     entitled: number; used: number; pending: number; remaining: number
     /** อายุงาน ณ วันเริ่มลายังไม่ถึงเกณฑ์ (เช่น ข้าราชการบรรจุไม่ถึง 6 เดือน ไม่มีสิทธิ์ลาพักผ่อน) */
     service_short?: { required_months: number; service_months: number }
+    /** สะสมข้ามปีได้สูงสุดกี่วัน (null = ไม่สะสม) */
+    carry_over_max_days: number | null
   } | null>(null)
+  // เพดานวันลาต่อใบ = สิทธิ์ทั้งปีของผู้ลา (backend คิดตามประเภทเจ้าหน้าที่ + อายุงาน + ยอดยกมา และตรวจซ้ำตอนยื่น)
+  const maxDays = quota?.has_entitlement ? quota.entitled : null
 
   const watchedRange = Form.useWatch('dateRange', form)
   const watchedHalfDay = Form.useWatch('halfDay', form)
@@ -777,9 +757,8 @@ const LeavePageContent = () => {
                           if (value != null && Math.abs(value * 2 - Math.round(value * 2)) > 1e-9) {
                             return Promise.reject('กรอกได้เป็นจำนวนเต็มหรือครึ่งวันเท่านั้น')
                           }
-                          const max = currentEntitlement?.max_days_per_year
-                          if (max != null && value > max) {
-                            return Promise.reject(`เกินสิทธิ์การลาสูงสุด ${max} วัน/ปี`)
+                          if (maxDays != null && value > maxDays) {
+                            return Promise.reject(`เกินสิทธิ์การลาทั้งปี ${maxDays} วัน`)
                           }
                           return Promise.resolve()
                         }
@@ -788,7 +767,7 @@ const LeavePageContent = () => {
                   >
                     <InputNumber
                       min={0.5}
-                      max={currentEntitlement?.max_days_per_year ?? undefined}
+                      max={maxDays ?? undefined}
                       step={0.5}
                       className="w-full"
                       size="large"
@@ -824,9 +803,9 @@ const LeavePageContent = () => {
                             รวมใบที่ยังรออนุมัติอยู่ {nf(quota.pending)} วันไว้ในยอดที่ใช้ไปแล้ว
                           </Text>
                         )}
-                        {isAnnualLeave && currentEntitlement?.carry_over && (
+                        {isAnnualLeave && quota.carry_over_max_days != null && (
                           <Text type="secondary" style={{ fontSize: 11, display: 'block' }}>
-                            สะสมข้ามปีได้สูงสุด {currentEntitlement.carry_over_max_days} วัน
+                            สะสมข้ามปีได้สูงสุด {quota.carry_over_max_days} วัน
                           </Text>
                         )}
                       </div>
