@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import { App, Col, Form, Input, InputNumber, Modal, Row, Select, Typography } from 'antd'
 import dayjs from 'dayjs'
-import { api, ApiError, DATE_FORMAT, fmtMoney, ThaiDatePicker, toApiDate, toFormDate } from './contractShared'
+import { api, ApiError, DATE_FORMAT, fmtMoney, ThaiDatePicker, toApiDate, toFormDate, useExpenseCategories } from './contractShared'
 
 const { Text } = Typography
 const { TextArea } = Input
@@ -21,6 +21,8 @@ export function usePayableActions({ vendors, onChanged }: { vendors: Vendor[]; o
   const [payForm] = Form.useForm()
   const [reasonForm] = Form.useForm()
   const payableVendor = Form.useWatch('vendor_id', payableForm)
+  const payableContract = Form.useWatch('contract_id', payableForm)
+  const { options: categoryOptions } = useExpenseCategories()
   // ผูกรายการสัญญากับรหัสผู้รับจ้าง เปิดฟอร์มรายเดิมซ้ำได้ และไม่เห็นสัญญาของรายอื่นระหว่างรอโหลด
   const [contractsOf, setContractsOf] = useState<{ vendorId: number; rows: any[] } | null>(null)
   const vendorContracts = contractsOf?.vendorId === payableVendor ? contractsOf?.rows ?? [] : []
@@ -48,7 +50,7 @@ export function usePayableActions({ vendors, onChanged }: { vendors: Vendor[]; o
     if (!v) return
     setSaving(true)
     try {
-      const body = { ...v, invoice_date: toApiDate(v.invoice_date), due_date: toApiDate(v.due_date), contract_id: v.contract_id ?? null }
+      const body = { ...v, invoice_date: toApiDate(v.invoice_date), due_date: toApiDate(v.due_date), contract_id: v.contract_id ?? null, category: v.category ?? null }
       const r = payableEdit?.id ? await api(`payables/${payableEdit.id}`, 'PUT', body) : await api('payables', 'POST', body)
       setPayableEdit(null)
       onChanged()
@@ -97,6 +99,11 @@ export function usePayableActions({ vendors, onChanged }: { vendors: Vendor[]; o
           </Form.Item>
           <Form.Item name="contract_id" label="สัญญา" extra="ว่าง = งานที่ไม่มีสัญญา">
             <Select allowClear showSearch={{ optionFilterProp: 'label' }} options={vendorContracts.map(c => ({ value: c.id, label: `${c.contract_no} — ${c.project_name}` }))} placeholder="เลือกสัญญาของผู้รับจ้างรายนี้" />
+          </Form.Item>
+          <Form.Item name="category" label="หมวดค่าใช้จ่าย" dependencies={['contract_id']}
+            extra={payableContract ? 'ว่าง = ใช้หมวดของสัญญา' : 'ใช้แยกยอดเงินจ่ายออกให้ผู้บริหาร'}
+            rules={[({ getFieldValue }) => ({ validator: (_, v) => v || getFieldValue('contract_id') ? Promise.resolve() : Promise.reject(new Error('งานที่ไม่มีสัญญาต้องเลือกหมวดค่าใช้จ่าย')) })]}>
+            <Select allowClear showSearch={{ optionFilterProp: 'label' }} options={categoryOptions} placeholder="เช่น ซ่อมบำรุงและบำรุงรักษา" aria-label="หมวดค่าใช้จ่าย" />
           </Form.Item>
           <Form.Item name="description" label="รายการ" rules={[{ required: true, message: 'กรุณาระบุรายการ' }]}><Input maxLength={500} placeholder="เช่น ค่างานงวดที่ 2" /></Form.Item>
           <Form.Item name="invoice_no" label="เลขที่ใบแจ้งหนี้"><Input maxLength={100} /></Form.Item>

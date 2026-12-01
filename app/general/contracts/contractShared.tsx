@@ -2,7 +2,7 @@
 // ของใช้ร่วมของหน้าจอระบบคืนหลักประกันสัญญา: เรียก API, ป้ายกำกับ, โครงหน้า, ลิ้นชักรายละเอียดสัญญา
 import React, { useCallback, useEffect, useState } from 'react'
 import {
-  Alert, App, Button, Card, ConfigProvider, Descriptions, Divider, Drawer, Empty, Result, Select, Space, Spin, Table, Tag, theme, Typography,
+  Alert, App, Button, Card, ConfigProvider, Descriptions, Divider, Drawer, Empty, Progress, Result, Select, Space, Spin, Steps, Table, Tag, theme, Typography,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { CheckCircleOutlined, ClockCircleOutlined, ExclamationCircleOutlined, HomeOutlined } from '@ant-design/icons'
@@ -63,6 +63,19 @@ export async function api<T = any>(path: string, method: 'GET' | 'POST' | 'PUT' 
 
 // ─── ป้ายกำกับ ───────────────────────────────────────────────────────────────
 export const WORK_TYPES: Record<string, string> = { construction: 'ก่อสร้าง', purchase: 'ซื้อ', hire: 'จ้าง', maintenance: 'บำรุงรักษา' }
+
+// หมวดค่าใช้จ่าย (จ่ายเกี่ยวกับด้านไหน) — รายการอยู่ในฐานข้อมูล ctr_expense_categories โหลดครั้งเดียวต่อหน้า
+export const NO_CATEGORY = 'ยังไม่ระบุหมวด'
+let categoriesCache: Promise<{ key: string; label: string }[]> | null = null
+export function useExpenseCategories() {
+  const [rows, setRows] = useState<{ key: string; label: string }[]>([])
+  useEffect(() => {
+    categoriesCache ??= api('meta').then(m => m.categories ?? []).catch(() => { categoriesCache = null; return [] })
+    categoriesCache.then(setRows)
+  }, [])
+  const label = useCallback((k?: string | null) => (k ? rows.find(r => r.key === k)?.label ?? k : NO_CATEGORY), [rows])
+  return { categories: rows, label, options: rows.map(r => ({ value: r.key, label: r.label })) }
+}
 export const DUTIES: Record<string, string> = {
   committee: 'กรรมการตรวจรับ', supervisor: 'ผู้ควบคุมงาน', custodian: 'ผู้ครอบครองพัสดุ', approver: 'หัวหน้าหน่วยงาน/ผู้รับมอบอำนาจ',
 }
@@ -104,7 +117,7 @@ export const DueTag = ({ state, date }: { state?: string | null; date?: string |
 }
 
 // ─── สิทธิ์ของผู้ใช้ ──────────────────────────────────────────────────────────
-export type ScreenKey = 'procurement' | 'finance' | 'inspection' | 'custodian' | 'approval' | 'executive' | 'settings' | 'vendors'
+export type ScreenKey = 'procurement' | 'finance' | 'inspection' | 'custodian' | 'approval' | 'executive' | 'settings' | 'vendors' | 'analytics'
 export interface ContractMe {
   uid: number; isAdmin: boolean; isDirector: boolean; isExecutive: boolean; procurement: boolean; finance: boolean; canEditRules: boolean; seeAll: boolean; duties: string[]
   editContracts: boolean   // เพิ่ม/แก้ไขสัญญา = พัสดุ หรือ ADMIN
@@ -215,6 +228,127 @@ export function UserSelect({ value, onChange, initial, placeholder, allowClear, 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type ContractDetail = any
 
+// ─── ความเสี่ยงรายสัญญา (ใช้ร่วมหน้าวิเคราะห์) ─────────────────────────────────
+export const RISK_FLAGS: Record<string, string> = {
+  return_overdue: 'เลยกำหนดคืนหลักประกัน',
+  overdue_tasks: 'มีงานเกินกำหนด',
+  guarantee_expiring: 'หนังสือค้ำประกันหมดอายุก่อนกำหนด',
+  open_defects: 'ชำรุดยังไม่ซ่อม',
+  no_guarantee: 'ยังไม่บันทึกหลักประกัน',
+  no_t: 'ยังไม่ตั้งวันหมดประกัน',
+  missing_docs: 'ตรวจนับเอกสารไม่พบ',
+  no_committee: 'ยังไม่มอบหมายกรรมการ',
+  no_custodian: 'ยังไม่มอบหมายผู้ครอบครองพัสดุ',
+  near_tasks: 'มีงานใกล้กำหนด',
+}
+export const RISK_LEVELS: Record<string, { label: string; color: string; hex: string }> = {
+  high: { label: 'เสี่ยงสูง', color: 'error', hex: '#dc2626' },
+  medium: { label: 'เสี่ยงปานกลาง', color: 'warning', hex: '#f59e0b' },
+  low: { label: 'เฝ้าระวัง', color: 'processing', hex: '#0891b2' },
+  none: { label: 'ปกติ', color: 'success', hex: '#94a3b8' },
+}
+
+/** ส่งออกตารางเป็น CSV (UTF-8 BOM ให้ Excel อ่านภาษาไทยได้) */
+export function downloadCsv(filename: string, header: string[], rows: (string | number | null | undefined)[][]) {
+  const cell = (v: unknown) => {
+    const s = String(v ?? '')
+    // กันสูตร Excel ที่ฝังมากับข้อมูล (CSV injection)
+    const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
+    return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+  }
+  const csv = '﻿' + [header, ...rows].map(r => r.map(cell).join(',')).join('\r\n')
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url; a.download = filename; a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+// ─── ติดตามสถานะรายสัญญา: ขั้นตอน ระยะประกัน และสิ่งที่ติดค้าง ─────────────────
+const daysBetween = (a: string, b: string) => dayjs(b).startOf('day').diff(dayjs(a).startOf('day'), 'day')
+type StepStatus = 'finish' | 'process' | 'wait' | 'error'
+
+function ContractTracker({ d }: { d: ContractDetail }) {
+  const today = dayjs().format('YYYY-MM-DD')
+  const tasks = d.tasks as any[]
+  const task = (code: string) => tasks.find(t => t.code === code)
+  const periodic = tasks.filter(t => t.code === 'PERIODIC_INSPECTION')
+  const finals = (d.inspections as any[]).filter(i => i.kind === 'final')
+  const finalPass = finals.some(i => i.result === 'pass')
+  const finalDefect = !finalPass && finals[0]?.result === 'defect'
+  const closed = d.status === 'returned'
+  const late = (t: any) => t?.status === 'open' && t.due_state === 'overdue'
+  // สถานะของขั้น: เสร็จ = finish · งานของขั้นเปิดอยู่และเกินกำหนด = error · อื่น ๆ = wait (ขั้นแรกที่ยังไม่เสร็จจะเป็น process)
+  const stepOf = (done: boolean, code?: string): StepStatus => done || closed ? 'finish' : code && late(task(code)) ? 'error' : 'wait'
+  const due = (code: string, doneText: string) => {
+    const t = task(code)
+    return t?.status === 'done' ? doneText : t ? `กำหนด ${fmtDate(t.due_date)}` : '—'
+  }
+  const raw: { title: string; desc: React.ReactNode; status: StepStatus }[] = [
+    { title: 'ตรวจรับ', desc: d.accepted_date ? fmtDate(d.accepted_date) : 'ยังไม่ตรวจรับ', status: stepOf(!!d.accepted_date) },
+    { title: 'ตั้งวันหมดประกัน', desc: d.warranty_end_date ? fmtDate(d.warranty_end_date) : 'ยังไม่ตั้ง', status: stepOf(!!d.warranty_end_date) },
+    {
+      title: 'ตรวจตามรอบ',
+      desc: periodic.length ? `${periodic.filter(t => t.status === 'done').length}/${periodic.length} รอบ` : 'ไม่มีรอบตรวจ',
+      status: closed ? 'finish' : periodic.some(late) ? 'error' : d.warranty_end_date && periodic.every(t => t.status === 'done') ? 'finish' : 'wait',
+    },
+    { title: 'ตรวจรอบสุดท้าย', desc: finalPass ? 'ผ่าน' : finalDefect ? 'พบชำรุด รอตรวจซ้ำ' : due('FINAL_INSPECTION', 'ผ่าน'), status: finalDefect && !closed ? 'error' : stepOf(finalPass, 'FINAL_INSPECTION') },
+    { title: 'เสนอคืน', desc: due('PROPOSE_RETURN', 'เสนอแล้ว'), status: stepOf(task('PROPOSE_RETURN')?.status === 'done', 'PROPOSE_RETURN') },
+    { title: 'อนุมัติคืน', desc: due('APPROVE_RETURN', 'อนุมัติแล้ว'), status: stepOf(task('APPROVE_RETURN')?.status === 'done', 'APPROVE_RETURN') },
+    { title: 'คืนหลักประกัน', desc: closed ? 'ปิดสัญญาแล้ว' : due('PAY_RETURN', 'จ่ายแล้ว'), status: stepOf(closed, 'PAY_RETURN') },
+  ]
+  const firstOpen = raw.findIndex(x => x.status !== 'finish')
+  const items = raw.map((x, i) => ({ title: x.title, content: x.desc, status: i === firstOpen && x.status === 'wait' ? 'process' as const : x.status }))
+
+  const start = d.accepted_date as string | null, end = d.warranty_end_date as string | null
+  const total = start && end ? Math.max(1, daysBetween(start, end)) : 0
+  const passed = start && end ? Math.min(total, Math.max(0, daysBetween(start, today))) : 0
+  const left = end ? daysBetween(today, end) : null
+
+  const open = tasks.filter(t => t.status === 'open')
+  const nextTask = open[0]
+  const blockers: { level: 'error' | 'warning'; text: string }[] = []
+  if (d.status === 'active') {
+    for (const t of open.filter(late)) blockers.push({ level: 'error', text: `${t.title} — เกินกำหนด ${daysBetween(t.due_date, today).toLocaleString('th-TH')} วัน (${TASK_DUTIES[t.duty] ?? t.duty})` })
+    const openDefects = (d.defects as any[]).filter(x => !x.fixed_date)
+    if (openDefects.length) blockers.push({ level: 'error', text: `ชำรุดยังไม่ซ่อม ${openDefects.length} รายการ — เสนอคืนหลักประกันไม่ได้จนกว่าจะซ่อมเสร็จ` })
+    if ((d.guarantees as any[]).some(g => g.expiring)) blockers.push({ level: 'error', text: 'หนังสือค้ำประกันหมดอายุก่อนวันหมดประกัน — ต้องเรียกต่ออายุ' })
+    if (d.can.see_money && d.accepted_date && (d.guarantees as any[]).length === 0) blockers.push({ level: 'warning', text: 'การเงินยังไม่ได้บันทึกหลักประกัน' })
+    if (!d.warranty_end_date) blockers.push({ level: 'warning', text: 'ยังไม่ตั้งวันหมดประกัน — ระบบยังไม่สร้างงานตามกำหนด' })
+    if (!(d.staff as any[]).some(s => s.duty === 'committee' || s.duty === 'supervisor')) blockers.push({ level: 'warning', text: 'ยังไม่มอบหมายกรรมการตรวจรับ/ผู้ควบคุมงาน' })
+    if (!(d.staff as any[]).some(s => s.duty === 'custodian')) blockers.push({ level: 'warning', text: 'ยังไม่มอบหมายผู้ครอบครองพัสดุ' })
+    if ((d.documents as any[]).some(x => x.check_result === 'missing')) blockers.push({ level: 'warning', text: 'ตรวจนับเอกสารแล้วไม่พบต้นฉบับ' })
+  }
+  const n = (v: number) => v.toLocaleString('th-TH')
+
+  return (
+    <Card size="small" className="mb-3" style={cardStyle} title="ติดตามสถานะ">
+      <div style={{ overflowX: 'auto', paddingBottom: 4 }}>
+        <Steps size="small" titlePlacement="vertical" items={items} style={{ minWidth: 720 }} />
+      </div>
+      {start && end && (
+        <div className="mt-3">
+          <div className="flex justify-between flex-wrap gap-2" style={{ fontSize: 12, color: 'var(--app-text-2)' }}>
+            <span>ระยะประกัน {fmtDate(start)} – {fmtDate(end)}</span>
+            <span>{closed ? 'ปิดสัญญาแล้ว' : left != null && left >= 0 ? `ผ่านไป ${n(passed)}/${n(total)} วัน · เหลือ ${n(left)} วัน` : `หมดประกันมาแล้ว ${n(Math.abs(left ?? 0))} วัน`}</span>
+          </div>
+          <Progress percent={Math.round((passed / total) * 100)} showInfo={false} size="small" status={closed ? 'success' : left != null && left < 0 ? 'exception' : 'active'} aria-label="สัดส่วนระยะประกันที่ผ่านไป" />
+        </div>
+      )}
+      {nextTask && d.status === 'active' && (
+        <div className="mt-2" style={{ fontSize: 13 }}>
+          <Text type="secondary">งานถัดไป: </Text><Text strong>{nextTask.title}</Text> <Text type="secondary">({TASK_DUTIES[nextTask.duty] ?? nextTask.duty})</Text> <DueTag state={nextTask.due_state} date={nextTask.due_date} />
+        </div>
+      )}
+      {blockers.length > 0 ? (
+        <Alert className="mt-3" type={blockers.some(b => b.level === 'error') ? 'error' : 'warning'} showIcon title={`สิ่งที่ต้องแก้ ${blockers.length} เรื่อง`}
+          description={<ul style={{ margin: 0, paddingLeft: 18 }}>{blockers.map((b, i) => <li key={i}>{b.level === 'error' ? <ExclamationCircleOutlined style={{ color: 'var(--ant-color-error)', marginRight: 4 }} /> : <ClockCircleOutlined style={{ color: 'var(--ant-color-warning)', marginRight: 4 }} />}{b.text}</li>)}</ul>} />
+      ) : d.status === 'active' && (
+        <Alert className="mt-3" type="success" showIcon title="ไม่มีเรื่องติดค้าง" />
+      )}
+    </Card>
+  )
+}
+
 const miniTable = (columns: ColumnsType<any>, data: any[], empty: string) => (
   <Table size="small" rowKey="id" columns={columns} dataSource={data} pagination={false} scroll={{ x: 'max-content' }}
     locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={empty} /> }} />
@@ -237,6 +371,7 @@ export function ContractDrawer({ id, onClose, renderActions, renderExtraColumns,
   const d = loaded?.id === id ? loaded?.data ?? null : null
   const error = loaded?.id === id ? loaded?.error ?? null : null
   const extra = d && renderExtraColumns ? renderExtraColumns(d, load) : {}
+  const { label: categoryLabel } = useExpenseCategories()
   return (
     <Drawer title={d ? `${d.contract_no} — ${d.project_name}` : 'รายละเอียดสัญญา'} open={id != null} onClose={onClose} size={980} destroyOnHidden>
       {error && <Alert type="error" showIcon title={error} />}
@@ -248,10 +383,13 @@ export function ContractDrawer({ id, onClose, renderActions, renderExtraColumns,
             {renderActions?.(d, load)}
           </Space>
           {d.status === 'cancelled' && <Alert className="mb-3" type="warning" showIcon title={`ยกเลิกแล้ว: ${d.cancel_reason ?? '-'}`} />}
+          {d.status !== 'cancelled' && <ContractTracker d={d} />}
           <Descriptions size="small" bordered column={{ xs: 1, md: 2 }} styles={{ label: { width: 150, color: 'var(--app-text-2)' } }}>
             <Descriptions.Item label="ประเภทงาน">{WORK_TYPES[d.work_type]}</Descriptions.Item>
+            <Descriptions.Item label="หมวดค่าใช้จ่าย">{d.category ? categoryLabel(d.category) : <Tag color="warning">{NO_CATEGORY}</Tag>}</Descriptions.Item>
             <Descriptions.Item label="หน่วยงานเจ้าของ">{d.owner_major_name ?? '—'}</Descriptions.Item>
             <Descriptions.Item label="ผู้รับจ้าง">{d.vendor_name}</Descriptions.Item>
+            <Descriptions.Item label="เจ้าหน้าที่พัสดุ">{d.officer_name ?? '—'}</Descriptions.Item>
             {d.can.see_money
               ? <Descriptions.Item label="วงเงิน">{fmtMoney(d.contract_value)} บาท</Descriptions.Item>
               : <Descriptions.Item label="วงเงิน"><Text type="secondary">เฉพาะพัสดุ การเงิน และผู้อนุมัติ</Text></Descriptions.Item>}

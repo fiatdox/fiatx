@@ -4,7 +4,7 @@ import { escHtml } from '@/app/lib/chartKit'
 import React, { useCallback, useEffect, useState } from 'react'
 import { Alert, App, Button, Card, Col, Empty, Row, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { FaBoxOpen, FaBuilding, FaCalendarCheck, FaClipboardCheck, FaCogs, FaCoins, FaFileContract, FaSignature, FaTools } from 'react-icons/fa'
+import { FaBoxOpen, FaBuilding, FaChartLine, FaCalendarCheck, FaClipboardCheck, FaCogs, FaCoins, FaFileContract, FaSignature, FaTools } from 'react-icons/fa'
 import Link from 'next/link'
 import dayjs from 'dayjs'
 import EChart from '@/app/components/EChart'
@@ -22,7 +22,8 @@ const SCREENS: { key: ScreenKey; href: string; title: string; owner: string; des
   { key: 'inspection', href: '/general/contracts/inspection', title: 'กรรมการตรวจรับ / ผู้ควบคุมงาน', owner: 'ผู้ได้รับมอบหมายรายสัญญา', desc: 'บันทึกผลตรวจตามรอบและตรวจรอบสุดท้าย', icon: <FaClipboardCheck /> },
   { key: 'custodian', href: '/general/contracts/custodian', title: 'ผู้ครอบครองพัสดุ', owner: 'ผู้ได้รับมอบหมายรายสัญญา', desc: 'ดูวันหมดประกันและแจ้งความชำรุดระหว่างประกัน', icon: <FaTools /> },
   { key: 'approval', href: '/general/contracts/approval', title: 'หัวหน้าหน่วยงาน / ผู้รับมอบอำนาจ', owner: 'ผอ. หรือผู้อนุมัติของสัญญา', desc: 'ดูสรุปหน้าเดียวแล้วอนุมัติหรือส่งกลับเรื่องคืนหลักประกัน', icon: <FaSignature /> },
-  { key: 'executive', href: '/general/contracts/executive', title: 'ผู้บริหาร', owner: 'ผอ. และหัวหน้ากลุ่มภารกิจ', desc: 'ดูวันหมดประกันของทุกสัญญา', icon: <FaCalendarCheck /> },
+  { key: 'analytics', href: '/general/contracts/analytics', title: 'วิเคราะห์เชิงลึก', owner: 'พัสดุ · การเงิน · ผู้ดูแลระบบ', desc: 'ทะเบียนความเสี่ยงรายสัญญา ติดตามงานทุกขั้น ภาระงานเจ้าหน้าที่พัสดุ แนวโน้ม ผลงานผู้รับจ้าง', icon: <FaChartLine /> },
+  { key: 'executive', href: '/general/contracts/executive', title: 'ผู้บริหาร', owner: 'ผอ. และหัวหน้ากลุ่มภารกิจ', desc: 'เงินจ่ายออกรายเดือน เดือนนี้และเดือนหน้า และวันหมดประกันของทุกสัญญา', icon: <FaCalendarCheck /> },
   { key: 'settings', href: '/general/contracts/settings', title: 'ตั้งค่าเริ่มต้น', owner: 'ผู้ดูแลระบบเป็นผู้แก้', desc: 'ระยะประกันเริ่มต้น จำนวนวันคืนหลักประกัน และกำหนดวันอื่น ๆ', icon: <FaCogs /> },
 ]
 

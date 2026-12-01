@@ -2,7 +2,7 @@
 // หน้าจอกลุ่มงานพัสดุ: ทะเบียนสัญญา ผู้รับจ้าง ผู้รับผิดชอบ แฟ้มเอกสาร ติดตามชำรุด เสนอคืน
 import React, { useCallback, useEffect, useState } from 'react'
 import {
-  Alert, App, Button, Card, Col, Divider, Drawer, Empty, Form, Input, InputNumber, Modal, Radio, Row, Select, Table, Tag, Tooltip, Typography,
+  Alert, App, Button, Card, Col, Divider, Drawer, Empty, Form, Input, InputNumber, Modal, Radio, Row, Segmented, Select, Table, Tag, Tooltip, Typography,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
@@ -11,7 +11,7 @@ import dayjs from 'dayjs'
 import Link from 'next/link'
 import {
   AMENDMENT_TYPES, api, ApiError, cardStyle, ContractDrawer, ContractPage, CONTRACT_STATUS, DATE_FORMAT, DOC_TYPES, DueTag, DUTIES, fmtDate, fmtMoney,
-  ThaiDatePicker, toApiDate, toFormDate, toOptions, UserSelect, WORK_TYPES, type ContractMe,
+  ThaiDatePicker, toApiDate, toFormDate, toOptions, useExpenseCategories, UserSelect, WORK_TYPES, type ContractMe,
 } from '../contractShared'
 
 const { Text } = Typography
@@ -43,6 +43,9 @@ const ProcurementContent = ({ me }: { me: ContractMe }) => {
   const [rows, setRows] = useState<any[]>([])
   const [vendors, setVendors] = useState<any[]>([])
   const [majors, setMajors] = useState<any[]>([])
+  const [officers, setOfficers] = useState<{ id: number; name: string; position_name: string | null }[]>([])
+  const [mineOnly, setMineOnly] = useState(false)
+  const { options: categoryOptions } = useExpenseCategories()
   const [defaultMonths, setDefaultMonths] = useState<number | undefined>()
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -78,7 +81,7 @@ const ProcurementContent = ({ me }: { me: ContractMe }) => {
   }, [search, message])
   // eslint-disable-next-line react-hooks/set-state-in-effect -- โหลดข้อมูลจาก API
   useEffect(() => { load() }, [load])
-  useEffect(() => { api('meta').then(m => { setMajors(m.majors); setDefaultMonths(m.defaults?.warranty_months) }).catch(() => {}) }, [])
+  useEffect(() => { api('meta').then(m => { setMajors(m.majors); setOfficers(m.officers ?? []); setDefaultMonths(m.defaults?.warranty_months) }).catch(() => {}) }, [])
 
   const changed = () => { load(); setRefresh(n => n + 1) }
 
@@ -89,7 +92,7 @@ const ProcurementContent = ({ me }: { me: ContractMe }) => {
       ...d,
       signed_date: toFormDate(d.signed_date), delivered_date: toFormDate(d.delivered_date),
       accepted_date: toFormDate(d.accepted_date), warranty_end_date: toFormDate(d.warranty_end_date),
-    } : { warranty_months: defaultMonths })
+    } : { warranty_months: defaultMonths, officer_id: me.procurement ? me.uid : undefined })
     setEditing(d ?? {})
   }
   // ช่วยเติมวันหมดประกันเมื่อยังว่าง เจ้าหน้าที่แก้เองได้ และค่าที่กรอกแล้วจะไม่ถูกทับ
@@ -107,7 +110,7 @@ const ProcurementContent = ({ me }: { me: ContractMe }) => {
         ...v,
         signed_date: toApiDate(v.signed_date), delivered_date: toApiDate(v.delivered_date),
         accepted_date: toApiDate(v.accepted_date), warranty_end_date: toApiDate(v.warranty_end_date),
-        contract_value: v.contract_value ?? null, periodic_months: v.periodic_months ?? null, owner_major_id: v.owner_major_id ?? null,
+        contract_value: v.contract_value ?? null, periodic_months: v.periodic_months ?? null, owner_major_id: v.owner_major_id ?? null, officer_id: v.officer_id ?? null,
       }
       if (editing?.id) await api(`list/${editing.id}`, 'PUT', body)
       else await api('list', 'POST', body)
@@ -256,6 +259,7 @@ const ProcurementContent = ({ me }: { me: ContractMe }) => {
     { title: 'เลขที่สัญญา', dataIndex: 'contract_no', width: 150, render: (v: string, r: any) => <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setOpenId(r.id)}>{v}</Button> },
     { title: 'โครงการ', dataIndex: 'project_name', render: (v: string, r: any) => <><div>{v}</div><Text type="secondary" style={{ fontSize: 12 }}>{r.vendor_name}{r.owner_major_name ? ` · ${r.owner_major_name}` : ''}</Text></> },
     { title: 'ประเภท', dataIndex: 'work_type', width: 90, render: (v: string) => WORK_TYPES[v] },
+    { title: 'ผู้รับผิดชอบ', dataIndex: 'officer_name', width: 170, render: (v: string | null) => v ?? <Tag color="warning">ยังไม่กำหนด</Tag> },
     { title: 'วงเงิน', dataIndex: 'contract_value', width: 130, align: 'right', render: fmtMoney },
     { title: 'หมดประกัน (T)', dataIndex: 'warranty_end_date', width: 120, render: (v: string | null) => v ? fmtDate(v) : <Tag>ยังไม่ตั้ง</Tag> },
     { title: 'งานถัดไป', dataIndex: 'next_task', width: 250, render: (v: string | null, r: any) => r.status !== 'active' ? <Tag color={CONTRACT_STATUS[r.status]?.color}>{CONTRACT_STATUS[r.status]?.label}</Tag> : v ? <><div style={{ fontSize: 13 }}>{v}</div><DueTag state={r.due_state} date={r.next_due} /></> : '—' },
@@ -267,13 +271,19 @@ const ProcurementContent = ({ me }: { me: ContractMe }) => {
     <>
       <Card style={cardStyle} styles={{ body: { padding: 12 } }}>
         <div className="flex flex-wrap gap-2 justify-between mb-3">
-          <Input.Search allowClear placeholder="ค้นหาเลขที่สัญญา โครงการ ผู้รับจ้าง" style={{ maxWidth: 360 }} onSearch={setSearch} aria-label="ค้นหาสัญญา" />
+          <div className="flex flex-wrap gap-2 items-center">
+            <Input.Search allowClear placeholder="ค้นหาเลขที่สัญญา โครงการ ผู้รับจ้าง" style={{ maxWidth: 360 }} onSearch={setSearch} aria-label="ค้นหาสัญญา" />
+            <Segmented value={mineOnly ? 'mine' : 'all'} onChange={v => setMineOnly(v === 'mine')} options={[
+              { value: 'all', label: `ทั้งหมด (${rows.length})` },
+              { value: 'mine', label: `ที่ฉันรับผิดชอบ (${rows.filter(r => r.officer_id === me.uid && r.status === 'active').length})` },
+            ]} />
+          </div>
           <div className="flex gap-2">
             <Link href="/general/contracts/vendors"><Button>ทะเบียนผู้รับจ้าง</Button></Link>
             {me.editContracts && <Button type="primary" icon={<PlusOutlined />} onClick={() => openContractForm()}>เพิ่มสัญญา</Button>}
           </div>
         </div>
-        <Table size="small" rowKey="id" loading={loading} columns={columns} dataSource={rows} pagination={{ pageSize: 20, hideOnSinglePage: true }} scroll={{ x: 'max-content' }}
+        <Table size="small" rowKey="id" loading={loading} columns={columns} dataSource={mineOnly ? rows.filter(r => r.officer_id === me.uid && r.status === 'active') : rows} pagination={{ pageSize: 20, hideOnSinglePage: true }} scroll={{ x: 'max-content' }}
           locale={{ emptyText: <Empty description="ยังไม่มีสัญญา กด “เพิ่มสัญญา” เพื่อเริ่มต้น" /> }} />
       </Card>
 
@@ -317,6 +327,10 @@ const ProcurementContent = ({ me }: { me: ContractMe }) => {
             <Col xs={24} md={12}><Form.Item name="work_type" label="ประเภทงาน" rules={[{ required: true, message: 'กรุณาเลือกประเภทงาน' }]}><Select options={toOptions(WORK_TYPES)} /></Form.Item></Col>
           </Row>
           <Form.Item name="project_name" label="ชื่อโครงการ" rules={[{ required: true, message: 'กรุณาระบุชื่อโครงการ' }]}><Input maxLength={500} /></Form.Item>
+          <Form.Item name="category" label="หมวดค่าใช้จ่าย" extra="จ่ายเกี่ยวกับด้านไหน — ใช้แยกยอดเงินจ่ายออกให้ผู้บริหาร เจ้าหนี้ของสัญญานี้จะใช้หมวดเดียวกัน"
+            rules={[{ required: true, message: 'กรุณาเลือกหมวดค่าใช้จ่าย' }]}>
+            <Select showSearch={{ optionFilterProp: 'label' }} options={categoryOptions} placeholder="เช่น ครุภัณฑ์การแพทย์" aria-label="หมวดค่าใช้จ่าย" />
+          </Form.Item>
           <Form.Item label="ผู้รับจ้าง" required>
             <div className="flex gap-2">
               <Form.Item name="vendor_id" noStyle rules={[{ required: true, message: 'กรุณาเลือกผู้รับจ้าง' }]}>
@@ -327,6 +341,11 @@ const ProcurementContent = ({ me }: { me: ContractMe }) => {
           </Form.Item>
           <Row gutter={12}>
             <Col xs={24} md={12}><Form.Item name="contract_value" label="วงเงิน (บาท)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col xs={24} md={12}><Form.Item name="officer_id" label="เจ้าหน้าที่พัสดุผู้รับผิดชอบ" extra="ใช้แบ่งงานและวัดภาระงานรายคน ไม่เลือก = ผู้ลงทะเบียนสัญญา">
+              <Select allowClear showSearch={{ optionFilterProp: 'label' }} aria-label="เจ้าหน้าที่พัสดุผู้รับผิดชอบ"
+                options={[...officers.map(o => ({ value: o.id, label: o.position_name ? `${o.name} (${o.position_name})` : o.name })),
+                  ...(editing?.officer_id && !officers.some(o => o.id === editing.officer_id) ? [{ value: editing.officer_id, label: editing.officer_name ?? `#${editing.officer_id}` }] : [])]} />
+            </Form.Item></Col>
             <Col xs={24} md={12}><Form.Item name="owner_major_id" label="หน่วยงานเจ้าของโครงการ"><Select allowClear showSearch={{ optionFilterProp: 'label' }} options={majors.map(m => ({ value: m.major_id, label: m.name }))} /></Form.Item></Col>
             <Col xs={24} md={8}><Form.Item name="signed_date" label="วันลงนาม"><DateInput /></Form.Item></Col>
             <Col xs={24} md={8}><Form.Item name="delivered_date" label="วันส่งมอบ"><DateInput /></Form.Item></Col>
