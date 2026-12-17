@@ -22,6 +22,7 @@ interface OnlineUser {
   key: string
   onlineid: string | number
   kskloginname: string
+  fullname: string | null
   computername: string | null
   servername: string | null
   client_version: string | null
@@ -39,6 +40,10 @@ const VERSION_STYLE: Record<string, { c: string; bg: string; b: string }> = {
 const versionStyle = (v: string) =>
   VERSION_STYLE[v] ?? { c: 'var(--app-text-2)', bg: 'var(--app-bg)', b: 'var(--app-border-strong)' }
 
+// ข้อความจาก HIS ใส่ลง html ของ Swal ต้อง escape ก่อน
+const esc = (s: string | null | undefined) =>
+  String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!))
+
 const PageContent = () => {
   const { message } = App.useApp()
   const [users, setUsers] = useState<OnlineUser[]>([])
@@ -51,6 +56,7 @@ const PageContent = () => {
     const q = searchText.toLowerCase()
     return users.filter(u =>
       (u.kskloginname ?? '').toLowerCase().includes(q) ||
+      (u.fullname ?? '').toLowerCase().includes(q) ||
       (u.computername ?? '').toLowerCase().includes(q) ||
       (u.department ?? '').toLowerCase().includes(q) ||
       (u.servername ?? '').toLowerCase().includes(q)
@@ -76,7 +82,7 @@ const PageContent = () => {
   const handleClearSingle = (record: OnlineUser) => {
     Swal.fire({
       title: 'ยืนยันการ Clear Session',
-      html: `บังคับออกจากระบบ<br/><b>${record.kskloginname}</b> (${record.computername}) ใช่หรือไม่?`,
+      html: `บังคับออกจากระบบ<br/><b>${esc(record.fullname || record.kskloginname)}</b>${record.fullname ? ` [${esc(record.kskloginname)}]` : ''} (${esc(record.computername)}) ใช่หรือไม่?`,
       icon: 'warning',
       showCancelButton: true,
       confirmButtonColor: '#dc2626',
@@ -90,7 +96,7 @@ const PageContent = () => {
       await fetch(`/api/v1/his/sessions/${record.onlineid}`, { method: 'DELETE' })
       setUsers(prev => prev.filter(u => u.key !== record.key))
       setSelectedRowKeys(prev => prev.filter(k => k !== record.key))
-      Swal.fire({ title: 'Clear Session สำเร็จ', text: `${record.kskloginname} ออกจากระบบแล้ว`, icon: 'success', timer: 2000, showConfirmButton: false, background: 'var(--app-surface)', color: 'var(--app-text)' })
+      Swal.fire({ title: 'Clear Session สำเร็จ', text: `${record.fullname || record.kskloginname} ออกจากระบบแล้ว`, icon: 'success', timer: 2000, showConfirmButton: false, background: 'var(--app-surface)', color: 'var(--app-text)' })
     })
   }
 
@@ -100,7 +106,7 @@ const PageContent = () => {
     Swal.fire({
       title: `ยืนยัน Clear Session (${selected.length} รายการ)`,
       html: `<div style="text-align:left;max-height:160px;overflow-y:auto;background:#0f172a;padding:10px 14px;border-radius:8px;margin-top:8px;font-size:13px;">
-        ${selected.map(u => `<div style="padding:3px 0;color:#e2e8f0">• <b>${u.kskloginname}</b> &nbsp;<span style="color:#64748b">${u.computername}</span></div>`).join('')}
+        ${selected.map(u => `<div style="padding:3px 0;color:#e2e8f0">• <b>${esc(u.kskloginname)}</b> ${esc(u.fullname)} &nbsp;<span style="color:#64748b">${esc(u.computername)}</span></div>`).join('')}
       </div>`,
       icon: 'warning',
       showCancelButton: true,
@@ -150,6 +156,16 @@ const PageContent = () => {
           <Text strong style={{ color: 'var(--app-text)', fontFamily: 'monospace', fontSize: 13 }}>{v}</Text>
         </Space>
       ),
+    },
+    {
+      title: 'ชื่อผู้ใช้งาน',
+      dataIndex: 'fullname',
+      key: 'fullname',
+      width: 200,
+      sorter: (a, b) => (a.fullname ?? '').localeCompare(b.fullname ?? '', 'th'),
+      render: v => v
+        ? <Text style={{ color: 'var(--app-text)' }}>{v}</Text>
+        : <Text style={{ color: 'var(--app-text-3)' }}>—</Text>,
     },
     {
       title: 'Computer',
@@ -234,7 +250,7 @@ const PageContent = () => {
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
           <Input
             prefix={<SearchOutlined style={{ color: 'var(--app-text-3)' }} />}
-            placeholder="ค้นหา login name, computer, server, แผนก..."
+            placeholder="ค้นหา login name, ชื่อ, computer, server, แผนก..."
             value={searchText}
             onChange={e => setSearchText(e.target.value)}
             allowClear
@@ -272,7 +288,7 @@ const PageContent = () => {
             dataSource={filteredData}
             rowKey="key"
             size="middle"
-            scroll={{ x: 900 }}
+            scroll={{ x: 1100 }}
             pagination={{
               pageSize: 15,
               showSizeChanger: true,
