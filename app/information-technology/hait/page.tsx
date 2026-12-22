@@ -1,478 +1,448 @@
 'use client'
-import { escHtml } from '@/app/lib/chartKit'
-import React, { useState, useMemo } from 'react'
+// HAIT — ความพร้อมเอกสารรายหัวข้อ
+// หมวด/หัวข้อ ร้อยละ และสรุปรายหมวด/ภาพรวม มาจาก backend (GET /api/v1/it/hait · ตาราง it_hait_*)
+// หน้านี้แสดงผลและส่งค่าที่แก้: ร้อยละ 0–100 + คำอธิบายหลักฐาน (PUT) และเอกสารแนบ (POST/DELETE)
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Card, Typography, ConfigProvider, Row, Col,
-  Radio, Input, Button, Tag, Progress, Collapse, Tabs,
-  Space, App, theme, Alert, Divider, Badge,
+  App, Alert, Button, ConfigProvider, Drawer, Input, InputNumber, Popconfirm,
+  Segmented, Skeleton, Slider, Tooltip, Upload, theme,
 } from 'antd'
-import Breadcrumb from '@/app/components/AppBreadcrumb'
+import type { UploadProps } from 'antd'
 import {
-  HomeOutlined, DesktopOutlined, CheckCircleOutlined,
-  ClockCircleOutlined, ExclamationCircleOutlined, LinkOutlined,
-  SaveOutlined, StarFilled, RightOutlined, WarningOutlined,
-  SafetyOutlined, DatabaseOutlined, MedicineBoxOutlined,
-  CodeOutlined, AppstoreOutlined, PartitionOutlined, DashboardOutlined,
+  AppstoreOutlined, CodeOutlined, DatabaseOutlined, DeleteOutlined, DesktopOutlined,
+  FileExcelOutlined, FileImageOutlined, FileOutlined, FilePdfOutlined, FilePptOutlined,
+  FileWordOutlined, HomeOutlined, LinkOutlined, MedicineBoxOutlined, PaperClipOutlined,
+  PartitionOutlined, ReloadOutlined, SafetyOutlined, SearchOutlined, UploadOutlined, WarningOutlined,
 } from '@ant-design/icons'
-import { FaMicrochip } from 'react-icons/fa'
-import Navbar from '../../components/Navbar'
-import { useThemeMode } from '@/app/components/ThemeProvider'
-import EChart from '../../components/EChart'
 import Link from 'next/link'
+import Navbar from '../../components/Navbar'
+import Breadcrumb from '@/app/components/AppBreadcrumb'
+import { useThemeMode } from '@/app/components/ThemeProvider'
+import s from '@/app/components/board/board.module.css'
 
-const { Title, Text } = Typography
-const { TextArea } = Input
+// ── ชนิดข้อมูลจาก API ──────────────────────────────────────────────────────
+type Status = 'not_started' | 'in_progress' | 'done'
+interface Summary {
+  topics: number; percent: number; done: number; in_progress: number; not_started: number
+  files: number; topics_without_files: number; last_updated_at?: string | null
+}
+interface HaitFile { id: number; original_name: string; mime: string; size_bytes: number; uploaded_at: string; uploaded_by_name: string | null }
+interface Topic {
+  key: string; no: string; title: string; description: string | null
+  linked_page: string | null; linked_label: string | null
+  progress: number; status: Status; status_label: string
+  detail: string | null; updated_at: string | null; updated_by_name: string | null
+  files: HaitFile[]
+}
+interface Section {
+  code: string; no_label: string; title: string; subtitle: string | null; color: string
+  icon: string | null; document_count: string | null; summary: Summary; items: Topic[]
+}
+interface HaitData { summary: Summary; sections: Section[] }
 
-type AssessStatus = 'none' | 'partial' | 'done'
+const API = '/api/v1/it/hait'
+const MAX_BYTES = 10 * 1024 * 1024
+const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx'
 
-interface HaitItem {
-  key: string
-  no: string
-  title: string
-  description?: string
-  linkedPage?: string
-  linkedLabel?: string
+const STATUS_COLOR: Record<Status, string> = {
+  not_started: 'var(--app-text-3)',
+  in_progress: '#d97706',
+  done: '#16a34a',
+}
+const ICONS: Record<string, React.ReactNode> = {
+  PartitionOutlined: <PartitionOutlined />, WarningOutlined: <WarningOutlined />, SafetyOutlined: <SafetyOutlined />,
+  AppstoreOutlined: <AppstoreOutlined />, MedicineBoxOutlined: <MedicineBoxOutlined />, CodeOutlined: <CodeOutlined />,
+  DatabaseOutlined: <DatabaseOutlined />,
 }
 
-interface HaitSection {
-  key: string
-  no: string
-  title: string
-  subtitle: string
-  color: string
-  documentCount: number | string
-  icon: React.ReactNode
-  items: HaitItem[]
-}
-
-const SECTIONS: HaitSection[] = [
-  {
-    key: '1', no: 'หมวด 1', title: 'แผนแม่บทเทคโนโลยีสารสนเทศ',
-    subtitle: 'IT Master Plan', color: '#3b82f6', documentCount: 1,
-    icon: <PartitionOutlined />,
-    items: [
-      { key: '1.1.1', no: '1.1.1', title: 'ข้อมูลพื้นฐานโรงพยาบาล', description: 'รายละเอียดพื้นฐานของโรงพยาบาล เช่น ขนาด ประเภท และบริการที่ให้' },
-      { key: '1.1.2', no: '1.1.2', title: 'สรุปแผนยุทธศาสตร์ของโรงพยาบาล', description: 'เป้าหมาย วิสัยทัศน์ พันธกิจ และยุทธศาสตร์หลักของโรงพยาบาล' },
-      { key: '1.1.3', no: '1.1.3', title: 'ตารางวิเคราะห์ปัจจัยแห่งความสำเร็จ (แสดงการเชื่อมโยงยุทธศาสตร์โรงพยาบาลไปสู่ยุทธศาสตร์ IT)', description: 'Critical Success Factors ที่เชื่อมโยงยุทธศาสตร์โรงพยาบาลกับ IT Strategy' },
-      { key: '1.1.4', no: '1.1.4', title: 'แผนยุทธศาสตร์ IT', description: 'เป้าหมาย กลยุทธ์ และแนวทางการพัฒนา IT ระยะยาว' },
-      { key: '1.1.5', no: '1.1.5', title: 'แผนปฏิบัติการ IT อย่างน้อย 1 ปี ในปีปัจจุบัน', description: 'รายละเอียดกิจกรรม งบประมาณ ผู้รับผิดชอบ และระยะเวลา' },
-      { key: '1.1.6', no: '1.1.6', title: 'ประเมินผลการดำเนินงานในรอบปีที่ผ่านมา (ถ้ามี)', description: 'รายงานผลการดำเนินงานตามแผน IT ปีที่ผ่านมาเทียบกับเป้าหมาย' },
-    ],
-  },
-  {
-    key: '2', no: 'หมวด 2', title: 'การจัดการความเสี่ยง',
-    subtitle: 'Risk Management', color: '#f59e0b', documentCount: 1,
-    icon: <WarningOutlined />,
-    items: [
-      { key: '2.1.1', no: '2.1.1', title: 'ผลการประเมินจุดอ่อนช่องโหว่ประจำปี ที่ประเมินครั้งแรก', description: 'การสำรวจและประเมิน Vulnerability ในระบบ IT ของโรงพยาบาล' },
-      { key: '2.1.2', no: '2.1.2', title: 'ผลการประเมินคะแนนความเสี่ยง (PxI)', description: 'ตารางคะแนน Probability x Impact ของแต่ละความเสี่ยงที่ระบุ' },
-      { key: '2.1.3', no: '2.1.3', title: 'แผนกลยุทธ์การจัดการความเสี่ยง แยกเป็น 4 ตาราง', description: 'กลยุทธ์ Accept / Transfer / Mitigate / Avoid สำหรับแต่ละความเสี่ยง' },
-      { key: '2.1.4', no: '2.1.4', title: 'แผนปฏิบัติการจัดการความเสี่ยงในปีปัจจุบัน', description: 'กิจกรรม งบประมาณ ผู้รับผิดชอบ และตัวชี้วัดการจัดการความเสี่ยง' },
-      { key: '2.1.5', no: '2.1.5', title: 'ประเมินผลการดำเนินการจัดการความเสี่ยงในรอบปีที่ผ่านมา', description: 'ผลลัพธ์ ความสำเร็จ และบทเรียนจากการจัดการความเสี่ยงในปีก่อน' },
-    ],
-  },
-  {
-    key: '3', no: 'หมวด 3', title: 'การดำเนินการจัดการความเสี่ยง',
-    subtitle: 'Risk Management Implementation', color: '#ef4444', documentCount: 4,
-    icon: <SafetyOutlined />,
-    items: [
-      { key: '3.1.1', no: '3.1.1', title: 'นโยบายของโรงพยาบาลด้านความมั่นคงปลอดภัย และการจัดการข้อมูลส่วนบุคคล', description: 'นโยบาย Information Security และ Privacy Policy ที่ประกาศใช้อย่างเป็นทางการ' },
-      { key: '3.1.2', no: '3.1.2', title: 'ระเบียบปฏิบัติด้านความมั่นคงปลอดภัย', description: 'ขั้นตอนและแนวปฏิบัติ IT Security สำหรับบุคลากรทุกระดับ' },
-      { key: '3.1.3', no: '3.1.3', title: 'ผลการประเมินความรับรู้ของบุคลากรทุกคนต่อระเบียบปฏิบัติ', description: 'แบบทดสอบ ผลคะแนน และรายชื่อผู้ผ่านการทดสอบความรับรู้' },
-      { key: '3.1.4', no: '3.1.4', title: 'ผลการประเมินความเข้าใจของบุคลากรทุกคนต่อระเบียบปฏิบัติ', description: 'แบบทดสอบ ผลคะแนน และรายชื่อผู้ผ่านการทดสอบความเข้าใจ' },
-      { key: '3.1.5', no: '3.1.5', title: 'ผลการประเมินความปฏิบัติของบุคลากรทุกคนต่อระเบียบปฏิบัติ', description: 'ผลการสังเกต ตรวจสอบ และประเมินการปฏิบัติตามระเบียบ' },
-      { key: '3.1.6', no: '3.1.6', title: 'สรุปผลการปรับปรุง Data Center ตามข้อกำหนดในมาตรฐาน HAIT', description: 'รายงานการปรับปรุงห้อง Data Center ให้เป็นไปตามมาตรฐาน HAIT' },
-      { key: '3.2.1', no: '3.2.1', title: 'การดำเนินการตามหัวข้อ HAIT Plus ข้อ A ถึง R', description: 'หลักฐานการดำเนินการตามเกณฑ์ขั้นสูง HAIT Plus ทุกข้อ (A–R)' },
-      { key: '3.2.2', no: '3.2.2', title: 'คู่มือแนวทางปฏิบัติการดูแลรักษาห้อง Data Center', description: 'SOP การดูแล บำรุงรักษา และตรวจสอบห้อง Data Center' },
-      { key: '3.2.3', no: '3.2.3', title: 'คู่มือแนวทางปฏิบัติการสำรองข้อมูลฐานข้อมูลสำคัญของโรงพยาบาลทุกฐานข้อมูล', description: 'SOP การ Backup ฐานข้อมูลสำคัญทุกฐานข้อมูลของโรงพยาบาล' },
-      { key: '3.3', no: '3.3', title: 'แผน Business Continuity Plan (BCP) และรายงานผลการซ้อมดำเนินการตามแผน', description: 'แผน BCP และบันทึกผลการซ้อมปฏิบัติตามแผน' },
-      { key: '3.4', no: '3.4', title: 'แผน Disaster Recovery Plan (DRP) และรายงานผลการซ้อมดำเนินการตามแผน', description: 'แผน DRP และบันทึกผลการซ้อมกู้คืนระบบหลังภัยพิบัติ' },
-    ],
-  },
-  {
-    key: '4', no: 'หมวด 4', title: 'การจัดระบบบริการเทคโนโลยีสารสนเทศ',
-    subtitle: 'IT Service Management', color: '#a855f7', documentCount: 1,
-    icon: <AppstoreOutlined />,
-    items: [
-      { key: '4.1', no: '4.1', title: 'การจัดระบบ Service Desk', description: 'จุดรับแจ้งบริการ ขั้นตอนการทำงาน ทั้งในและนอกเวลาราชการ' },
-      { key: '4.2', no: '4.2', title: 'ข้อตกลงระดับบริการ (SLA) และผลการดำเนินงานตามข้อตกลงระดับบริการ', description: 'SLA ที่กำหนดร่วมกับผู้ใช้ระบบ และรายงานผลการปฏิบัติงานตาม SLA', linkedPage: '/information-technology/hait/sla', linkedLabel: 'บันทึก / รายงาน SLA' },
-      { key: '4.3', no: '4.3', title: 'ข้อมูลการบันทึกอุบัติการณ์ อย่างน้อย 3-6 เดือน', description: 'บันทึกเหตุการณ์ที่ไม่พึงประสงค์ในระบบ IT อย่างน้อย 3-6 เดือน', linkedPage: '/information-technology/hait/incident-reports', linkedLabel: 'บันทึกอุบัติการณ์' },
-      { key: '4.4', no: '4.4', title: 'ข้อมูลการบันทึกกิจกรรมประจำวันของบุคลากรฝ่าย IT ทุกคน ทุกวัน อย่างน้อย 3-6 เดือน', description: 'กิจกรรมการทำงานประจำวันของบุคลากร IT ทุกคน อย่างน้อย 3-6 เดือน', linkedPage: '/information-technology/hait/activity', linkedLabel: 'บันทึกกิจกรรม' },
-    ],
-  },
-  {
-    key: '5', no: 'หมวด 5', title: 'การตรวจสอบคุณภาพข้อมูล',
-    subtitle: 'Data Quality Audit', color: '#22c55e', documentCount: 2,
-    icon: <MedicineBoxOutlined />,
-    items: [
-      { key: '5.1', no: '5.1', title: 'ระบบการตรวจสอบคุณภาพผู้ป่วยนอก และผลการตรวจสอบตามแนวทางหลักเกณฑ์ของ TMI', description: 'คณะกรรมการ วงรอบการตรวจ จำนวนแฟ้มที่สุ่มตรวจแต่ละครั้ง และผลการตรวจสอบ' },
-      { key: '5.2', no: '5.2', title: 'ระบบการตรวจสอบคุณภาพผู้ป่วยใน และผลการตรวจสอบตามแนวทางหลักเกณฑ์ของ TMI', description: 'คณะกรรมการ วงรอบการตรวจ จำนวนแฟ้มที่สุ่มตรวจแต่ละครั้ง และผลการตรวจสอบ' },
-    ],
-  },
-  {
-    key: '6', no: 'หมวด 6', title: 'การพัฒนาระบบสารสนเทศ',
-    subtitle: 'Information System Development', color: '#06b6d4', documentCount: 'ตามจำนวนโปรแกรม',
-    icon: <CodeOutlined />,
-    items: [
-      { key: '6.1', no: '6.1', title: 'การวิเคราะห์ระบบเดิม เปรียบเทียบกับระบบใหม่', description: 'เอกสารวิเคราะห์ปัญหาระบบเดิม ข้อกำหนดความต้องการ และการเปรียบเทียบ' },
-      { key: '6.2.1', no: '6.2.1', title: 'Context Diagram', description: 'แผนภาพแสดงขอบเขตระบบ (System Boundary) และการเชื่อมต่อกับ External Entity' },
-      { key: '6.2.2', no: '6.2.2', title: 'Data Flow Diagram (DFD)', description: 'แผนภาพแสดงการไหลของข้อมูลในระบบทุก Level' },
-      { key: '6.2.3', no: '6.2.3', title: 'ER-Diagram', description: 'แผนภาพ Entity-Relationship แสดงความสัมพันธ์ระหว่าง Entity ในฐานข้อมูล' },
-      { key: '6.2.4', no: '6.2.4', title: 'Data Dictionary', description: 'รายละเอียดทุก Field ในทุก Table รวมถึง Data Type และ Constraint' },
-    ],
-  },
-  {
-    key: '7', no: 'หมวด 7', title: 'การจัดการทรัพยากรและสมรรถนะ IT',
-    subtitle: 'IT Resource & Competency Management', color: '#6366f1', documentCount: 2,
-    icon: <DatabaseOutlined />,
-    items: [
-      { key: '7.1.1', no: '7.1.1', title: 'ทะเบียน Hardware และตารางสรุป', description: 'รายการ Hardware ทั้งหมด สถานะ อายุการใช้งาน และแผนการเปลี่ยนทดแทน' },
-      { key: '7.1.2', no: '7.1.2', title: 'ทะเบียน Software ทั้งหมดที่มีใช้อยู่ระบบคอมพิวเตอร์ของโรงพยาบาล', description: 'รายการ Software License สถานะ วันหมดอายุ และผู้รับผิดชอบ' },
-      { key: '7.1.3', no: '7.1.3', title: 'ทะเบียนอุปกรณ์ Network และ Network Diagram', description: 'รายการ Network Equipment ทั้งหมด และแผนผังโครงข่ายเครือข่าย' },
-      { key: '7.1.4', no: '7.1.4', title: 'ผลการวิเคราะห์ Utilization ของ Server ทั้งหมด, Intranet และ Internet', description: 'รายงานการใช้งาน Resource ของระบบ Network และ Server ทั้งหมด' },
-      { key: '7.2.1', no: '7.2.1', title: 'Competency Mapping, Competency Dictionary และ Competency Template ของโรงพยาบาล', description: 'กรอบสมรรถนะที่กำหนดสำหรับบุคลากร IT ทุกตำแหน่ง' },
-      { key: '7.2.2', no: '7.2.2', title: 'ผลการประเมิน Competency รายบุคคล (รวม CIO) และแผนการพัฒนาสมรรถนะรายบุคคล', description: 'ผลการประเมินสมรรถนะรายบุคคล และ Individual Development Plan (IDP)' },
-    ],
-  },
+type Filter = 'all' | Status | 'no_files'
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: 'all', label: 'ทั้งหมด' },
+  { value: 'not_started', label: 'ยังไม่เริ่ม' },
+  { value: 'in_progress', label: 'กำลังดำเนินการ' },
+  { value: 'done', label: 'เสร็จสมบูรณ์' },
+  { value: 'no_files', label: 'ยังไม่มีเอกสารแนบ' },
 ]
 
-const STATUS_CFG: Record<AssessStatus, { label: string; tagColor: string; icon: React.ReactNode }> = {
-  none:    { label: 'ไม่ได้ทำ', tagColor: 'error',   icon: <ExclamationCircleOutlined /> },
-  partial: { label: 'บางส่วน', tagColor: 'warning', icon: <ClockCircleOutlined /> },
-  done:    { label: 'ทำแล้ว',  tagColor: 'success', icon: <CheckCircleOutlined /> },
+const fmtPct = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
+const fmtDate = (v?: string | null) =>
+  v ? new Date(v).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''
+const fmtSize = (b: number) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`)
+const fileIcon = (mime: string) => {
+  if (mime === 'application/pdf') return <FilePdfOutlined style={{ color: '#dc2626' }} />
+  if (mime.startsWith('image/')) return <FileImageOutlined style={{ color: '#0891b2' }} />
+  if (mime.includes('word')) return <FileWordOutlined style={{ color: '#2563eb' }} />
+  if (mime.includes('sheet') || mime.includes('excel')) return <FileExcelOutlined style={{ color: '#16a34a' }} />
+  if (mime.includes('presentation') || mime.includes('powerpoint')) return <FilePptOutlined style={{ color: '#ea580c' }} />
+  return <FileOutlined />
 }
 
-const BORDER: Record<AssessStatus, string> = {
-  none: 'var(--app-text-3)', partial: '#f59e0b', done: '#22c55e',
-}
-
-function hexRgb(hex: string) {
-  return `${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)}`
-}
-
-function SectionContent({
-  section, statusMap, detailMap, onStatus, onDetail,
-}: {
-  section: HaitSection
-  statusMap: Record<string, AssessStatus>
-  detailMap: Record<string, string>
-  onStatus: (k: string, v: AssessStatus) => void
-  onDetail: (k: string, v: string) => void
-}) {
-  const [activeKeys, setActiveKeys] = useState<string[]>([])
-  const { items, color } = section
-  const done    = items.filter(i => statusMap[i.key] === 'done').length
-  const partial = items.filter(i => statusMap[i.key] === 'partial').length
-  const none    = items.length - done - partial
-  const pct     = items.length ? Math.round(((done + partial * 0.5) / items.length) * 100) : 0
-
-  const collapseItems = items.map(item => {
-    const st = statusMap[item.key] || 'none'
-    return {
-      key: item.key,
-      label: (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingRight: 8 }}>
-          <Space size={10} align="center" style={{ flex: 1, minWidth: 0 }}>
-            <Tag style={{ background: color, color: '#fff', border: 'none', fontWeight: 700, minWidth: 44, textAlign: 'center', flexShrink: 0 }}>{item.no}</Tag>
-            <Text strong style={{ color: 'var(--app-text)', fontSize: 13 }}>{item.title}</Text>
-          </Space>
-          <Tag icon={STATUS_CFG[st].icon} color={STATUS_CFG[st].tagColor} style={{ flexShrink: 0, marginLeft: 12 }}>
-            {STATUS_CFG[st].label}
-          </Tag>
-        </div>
-      ),
-      style: { marginBottom: 8, borderRadius: 10, background: 'var(--app-surface)', border: '1px solid #334155', borderLeftColor: BORDER[st], borderLeftWidth: 4 },
-      children: (
-        <div style={{ paddingTop: 4 }}>
-          {item.description && (
-            <Alert title={item.description} type="info" showIcon style={{ marginBottom: 16, background: `rgba(${hexRgb(color)},0.08)`, border: `1px solid rgba(${hexRgb(color)},0.3)` }} />
-          )}
-          <Row gutter={[24, 16]}>
-            <Col xs={24} lg={14}>
-              <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>อธิบายรายละเอียดและหลักฐานที่มีในเอกสาร:</Text>
-              <TextArea rows={4} placeholder="อธิบายรายละเอียดและหลักฐาน..." value={detailMap[item.key] || ''} onChange={e => onDetail(item.key, e.target.value)} style={{ background: 'var(--app-bg)', borderColor: 'var(--app-border-strong)' }} />
-            </Col>
-            <Col xs={24} lg={10}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div>
-                  <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>ผลการประเมิน</Text>
-                  <Radio.Group value={st} onChange={e => onStatus(item.key, e.target.value as AssessStatus)} buttonStyle="solid" style={{ width: '100%', display: 'flex' }}>
-                    <ConfigProvider theme={{ token: { colorPrimary: '#ef4444' } }}>
-                      <Radio.Button value="none" style={{ flex: 1, textAlign: 'center', fontSize: 12 }}>ไม่ได้ทำ</Radio.Button>
-                    </ConfigProvider>
-                    <ConfigProvider theme={{ token: { colorPrimary: '#f59e0b' } }}>
-                      <Radio.Button value="partial" style={{ flex: 1, textAlign: 'center', fontSize: 12 }}>บางส่วน</Radio.Button>
-                    </ConfigProvider>
-                    <ConfigProvider theme={{ token: { colorPrimary: '#22c55e' } }}>
-                      <Radio.Button value="done" style={{ flex: 1, textAlign: 'center', fontSize: 12 }}>ทำแล้ว</Radio.Button>
-                    </ConfigProvider>
-                  </Radio.Group>
-                </div>
-                {item.linkedPage && (
-                  <Link href={item.linkedPage}>
-                    <Button icon={<LinkOutlined />} type="default" block>{item.linkedLabel}</Button>
-                  </Link>
-                )}
-              </div>
-            </Col>
-          </Row>
-        </div>
-      ),
-    }
-  })
-
+// ── ชั้นแฟ้ม ────────────────────────────────────────────────────────────────
+function Shelf({ sections, active, onToggle }: { sections: Section[]; active: string | null; onToggle: (code: string) => void }) {
   return (
-    <div>
-      <div style={{ background: `linear-gradient(135deg, ${color}22 0%, #1e293b 100%)`, border: `1px solid ${color}44`, borderRadius: 12, padding: '20px 24px', marginBottom: 20 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ fontSize: 24, color }}>{section.icon}</span>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Tag style={{ background: color, color: '#fff', border: 'none', fontWeight: 700 }}>{section.no}</Tag>
-                <Title level={4} style={{ margin: 0, color: 'var(--app-text)' }}>{section.title}</Title>
-              </div>
-              <Text style={{ color: 'var(--app-text-2)', fontSize: 12 }}>
-                {section.subtitle} • {typeof section.documentCount === 'number' ? `${section.documentCount} เล่ม` : section.documentCount}
-              </Text>
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 16 }}>
-            {[{ v: done, c: '#22c55e', l: 'ทำแล้ว' }, { v: partial, c: '#f59e0b', l: 'บางส่วน' }, { v: none, c: '#ef4444', l: 'ไม่ได้ทำ' }].map(s => (
-              <div key={s.l} style={{ textAlign: 'center', minWidth: 48 }}>
-                <div style={{ fontSize: 20, fontWeight: 700, color: s.c }}>{s.v}</div>
-                <div style={{ fontSize: 10, color: 'var(--app-text-3)' }}>{s.l}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-        <Progress percent={pct} strokeColor={color} railColor="rgba(255,255,255,0.1)" format={p => <Text style={{ color, fontSize: 12 }}>{p}%</Text>} />
-      </div>
-
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12, gap: 8 }}>
-        <Button size="small" type="text" style={{ color: 'var(--app-text-2)' }} onClick={() => setActiveKeys(items.map(i => i.key))}>ขยายทั้งหมด</Button>
-        <Button size="small" type="text" style={{ color: 'var(--app-text-2)' }} onClick={() => setActiveKeys([])}>ยุบทั้งหมด</Button>
-      </div>
-
-      <Collapse activeKey={activeKeys} onChange={k => setActiveKeys(k as string[])} items={collapseItems} ghost expandIcon={({ isActive }) => <RightOutlined rotate={isActive ? 90 : 0} style={{ color }} />} style={{ background: 'transparent' }} />
+    <div className={s.shelf} role="group" aria-label="ร้อยละรายหมวด (กดเพื่อดูเฉพาะหมวด)">
+      {sections.map(sec => (
+        <Tooltip key={sec.code} title={`${sec.no_label} ${sec.title}`}>
+          <button
+            type="button"
+            className={s.spine}
+            aria-pressed={active === sec.code}
+            aria-label={`${sec.no_label} ${sec.title} ร้อยละ ${fmtPct(sec.summary.percent)}`}
+            onClick={() => onToggle(sec.code)}
+            style={{ ['--spine-color' as string]: sec.color }}
+          >
+            <span className={s.spinePct}>{fmtPct(sec.summary.percent)}%</span>
+            <span className={s.spineBody} style={{ height: 168 }}>
+              <span className={s.spineFill} style={{ height: `${sec.summary.percent}%`, background: sec.color }} />
+              <span className={s.spineLabel} aria-hidden>{sec.code}</span>
+            </span>
+          </button>
+        </Tooltip>
+      ))}
     </div>
   )
+}
+
+// ── แถวหัวข้อ ──────────────────────────────────────────────────────────────
+function TopicRow({ t, onOpen }: { t: Topic; onOpen: () => void }) {
+  const color = STATUS_COLOR[t.status]
+  return (
+    <button type="button" className={s.row} onClick={onOpen}>
+      <span className={s.rowNo}>{t.no}</span>
+      <span className={s.rowTitle}>
+        {t.title}
+        <span className={s.rowSub}>
+          {t.status_label}{t.updated_at ? ` แก้ไขล่าสุด ${fmtDate(t.updated_at)}` : ''}
+        </span>
+      </span>
+      <span className={s.bar} aria-hidden>
+        <span className={s.barFill} style={{ width: `${t.progress}%`, background: color, display: 'block' }} />
+      </span>
+      <span className={s.rowPct} style={{ color: t.progress ? color : 'var(--app-text-3)' }}>{t.progress}%</span>
+      <span className={`${s.rowFiles} ${t.files.length ? '' : s.rowFilesNone}`} aria-label={`เอกสารแนบ ${t.files.length} ไฟล์`}>
+        <PaperClipOutlined /> {t.files.length}
+      </span>
+    </button>
+  )
+}
+
+// ── Drawer แก้ไขหัวข้อ ─────────────────────────────────────────────────────
+interface Draft { pct: number; detail: string }
+function TopicDrawer({ topic, section, draft, setDraft, onClose, onChanged }: {
+  topic: Topic | null; section: Section | null
+  draft: Draft; setDraft: (d: Draft) => void
+  onClose: () => void; onChanged: () => Promise<void>
+}) {
+  const { message, modal } = App.useApp()
+  const [saving, setSaving] = useState(false)
+  const [uploading, setUploading] = useState(0)
+  const { pct, detail } = draft
+  const setPct = (v: number) => setDraft({ ...draft, pct: v })
+  const setDetail = (v: string) => setDraft({ ...draft, detail: v })
+
+  const dirty = !!topic && (pct !== topic.progress || detail.trim() !== (topic.detail ?? '').trim())
+
+  const close = () => {
+    if (!dirty) return onClose()
+    modal.confirm({
+      title: 'ยังไม่ได้บันทึกความคืบหน้า',
+      content: 'ปิดตอนนี้ ร้อยละและคำอธิบายที่แก้จะหายไป',
+      okText: 'ปิดโดยไม่บันทึก', cancelText: 'กลับไปแก้ต่อ', okButtonProps: { danger: true },
+      onOk: onClose,
+    })
+  }
+
+  const save = async () => {
+    if (!topic) return
+    setSaving(true)
+    try {
+      const res = await fetch(`${API}/items/${topic.key}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ progress: pct, detail }),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok || !j.success) throw new Error(j.message || 'บันทึกไม่สำเร็จ')
+      await onChanged()
+      message.success(`บันทึกข้อ ${topic.no} แล้ว (${pct}%)`)
+    } catch (e) {
+      message.error((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const uploadProps: UploadProps = {
+    accept: ACCEPT, multiple: true, showUploadList: false,
+    beforeUpload: file => {
+      if (file.size > MAX_BYTES) {
+        message.error(`${file.name} ใหญ่เกิน 10MB`)
+        return Upload.LIST_IGNORE
+      }
+      return true
+    },
+    customRequest: async ({ file, onSuccess, onError }) => {
+      if (!topic) return
+      setUploading(n => n + 1)
+      try {
+        const fd = new FormData()
+        fd.append('file', file as File)
+        const res = await fetch(`${API}/items/${topic.key}/files`, { method: 'POST', body: fd })
+        const j = await res.json().catch(() => ({}))
+        if (!res.ok || !j.success) throw new Error(j.message || 'แนบไฟล์ไม่สำเร็จ')
+        await onChanged()
+        message.success(`แนบ ${(file as File).name} แล้ว`)
+        onSuccess?.(j)
+      } catch (e) {
+        message.error(`${(file as File).name}: ${(e as Error).message}`)
+        onError?.(e as Error)
+      } finally {
+        setUploading(n => n - 1)
+      }
+    },
+  }
+
+  const removeFile = async (f: HaitFile) => {
+    try {
+      const res = await fetch(`${API}/files/${f.id}`, { method: 'DELETE' })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok || !j.success) throw new Error(j.message || 'ลบไฟล์ไม่สำเร็จ')
+      await onChanged()
+      message.success(`ลบ ${f.original_name} แล้ว`)
+    } catch (e) {
+      message.error((e as Error).message)
+    }
+  }
+
+  const color = pct >= 100 ? STATUS_COLOR.done : pct > 0 ? STATUS_COLOR.in_progress : STATUS_COLOR.not_started
+
+  return (
+    <Drawer
+      open={!!topic}
+      onClose={close}
+      size={560}
+      title={topic ? <span><span style={{ color: section?.color, marginRight: 10 }}>{topic.no}</span>{topic.title}</span> : null}
+      footer={topic && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <span style={{ fontSize: 12, color: 'var(--app-text-3)' }}>
+            {topic.updated_at ? `แก้ไขล่าสุด ${fmtDate(topic.updated_at)}${topic.updated_by_name ? ` โดย ${topic.updated_by_name}` : ''}` : 'ยังไม่เคยบันทึก'}
+          </span>
+          <span style={{ display: 'flex', gap: 8 }}>
+            <Button onClick={close}>ปิด</Button>
+            <Button type="primary" onClick={save} loading={saving} disabled={!dirty}>บันทึกความคืบหน้า</Button>
+          </span>
+        </div>
+      )}
+    >
+      {topic && (
+        <>
+          {topic.description && <p className={s.drawerDesc}>{topic.description}</p>}
+
+          <label className={s.fieldLabel} htmlFor="hait-pct">ร้อยละความคืบหน้าของเอกสาร</label>
+          <div className={s.pctEditor}>
+            <span className={s.pctBig} style={{ color }}>{pct}%</span>
+            <Slider style={{ flex: 1 }} min={0} max={100} step={5} value={pct} onChange={v => setPct(v)} tooltip={{ formatter: v => `${v}%` }} />
+            <InputNumber id="hait-pct" min={0} max={100} precision={0} value={pct} onChange={v => setPct(Math.max(0, Math.min(100, Number(v ?? 0))))} style={{ width: 76 }} suffix="%" />
+          </div>
+          <div className={s.quick}>
+            {[0, 25, 50, 75, 100].map(v => (
+              <Button key={v} size="small" type={pct === v ? 'primary' : 'default'} onClick={() => setPct(v)}>{v}%</Button>
+            ))}
+          </div>
+
+          <label className={s.fieldLabel} htmlFor="hait-detail">คำอธิบายหลักฐาน และสิ่งที่ยังขาด</label>
+          <Input.TextArea
+            id="hait-detail" value={detail} onChange={e => setDetail(e.target.value)}
+            autoSize={{ minRows: 4, maxRows: 10 }} maxLength={5000} showCount
+            placeholder="เช่น มีแผนฉบับร่างแล้ว รออนุมัติจากผู้อำนวยการ"
+            style={{ marginBottom: 24 }}
+          />
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <span className={s.fieldLabel} style={{ margin: 0 }}>เอกสารแนบ ({topic.files.length})</span>
+            <Upload {...uploadProps}>
+              <Button icon={<UploadOutlined />} loading={uploading > 0}>{uploading > 0 ? `กำลังแนบ ${uploading} ไฟล์` : 'แนบเอกสาร'}</Button>
+            </Upload>
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--app-text-3)', marginTop: 6 }}>PDF, รูปภาพ, Word, Excel, PowerPoint ไฟล์ละไม่เกิน 10MB</div>
+          {topic.files.length > 0 ? (
+            <ul className={s.fileList}>
+              {topic.files.map(f => (
+                <li key={f.id} className={s.fileItem}>
+                  <span style={{ fontSize: 18 }}>{fileIcon(f.mime)}</span>
+                  <span className={s.fileName}>
+                    <a href={`${API}/files/${f.id}`} target="_blank" rel="noopener noreferrer" title={f.original_name}>{f.original_name}</a>
+                    <span className={s.fileMeta}>{fmtSize(f.size_bytes)} {fmtDate(f.uploaded_at)}{f.uploaded_by_name ? ` ${f.uploaded_by_name}` : ''}</span>
+                  </span>
+                  <Popconfirm title={`ลบ ${f.original_name}?`} okText="ลบไฟล์" cancelText="ไม่ลบ" okButtonProps={{ danger: true }} onConfirm={() => removeFile(f)}>
+                    <Button type="text" danger size="small" icon={<DeleteOutlined />} aria-label={`ลบ ${f.original_name}`} />
+                  </Popconfirm>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className={s.empty} style={{ border: '1px dashed var(--app-border-strong)', borderRadius: 8, marginTop: 10, padding: 20 }}>
+              ยังไม่มีเอกสารแนบ แนบไฟล์หลักฐานของหัวข้อนี้ได้จากปุ่มด้านบน
+            </div>
+          )}
+
+          {topic.linked_page && (
+            <Link href={topic.linked_page}>
+              <Button icon={<LinkOutlined />} block style={{ marginTop: 20 }}>{topic.linked_label || 'เปิดหน้าที่เกี่ยวข้อง'}</Button>
+            </Link>
+          )}
+        </>
+      )}
+    </Drawer>
+  )
+}
+
+// ── หน้า ───────────────────────────────────────────────────────────────────
+async function fetchHait(): Promise<{ data: HaitData; error: null } | { data: null; error: string }> {
+  try {
+    const res = await fetch(API, { cache: 'no-store' })
+    const j = await res.json().catch(() => ({}))
+    if (res.status === 403) return { data: null, error: 'หน้านี้สำหรับเจ้าหน้าที่ฝ่าย IT เท่านั้น' }
+    if (!res.ok || !j.success) return { data: null, error: j.message || 'โหลดข้อมูลไม่สำเร็จ' }
+    return { data: j.data, error: null }
+  } catch {
+    return { data: null, error: 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้' }
+  }
 }
 
 function HaitPageContent() {
-  const [statusMap, setStatusMap] = useState<Record<string, AssessStatus>>({})
-  const [detailMap, setDetailMap] = useState<Record<string, string>>({})
-  const [activeTab, setActiveTab] = useState('overview')
-  const { message: messageApi } = App.useApp()
+  const [data, setData] = useState<HaitData | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [query, setQuery] = useState('')
+  const [activeSec, setActiveSec] = useState<string | null>(null)
+  const [openKey, setOpenKey] = useState<string | null>(null)
+  const [draft, setDraft] = useState<Draft>({ pct: 0, detail: '' })
+  // เปิดหัวข้อ → ร่างเริ่มจากค่าที่บันทึกไว้
+  const openTopic = (t: Topic) => { setDraft({ pct: t.progress, detail: t.detail ?? '' }); setOpenKey(t.key) }
 
-  const onStatus = (k: string, v: AssessStatus) => setStatusMap(p => ({ ...p, [k]: v }))
-  const onDetail = (k: string, v: string) => setDetailMap(p => ({ ...p, [k]: v }))
+  const load = useCallback(() => fetchHait().then(r => {
+    if (r.data) { setData(r.data); setError(null) } else setError(r.error)
+    setLoading(false)
+  }), [])
+  useEffect(() => { fetchHait().then(r => {
+    if (r.data) setData(r.data); else setError(r.error)
+    setLoading(false)
+  }) }, [])
 
-  const allItems = useMemo(() => SECTIONS.flatMap(s => s.items), [])
-  const totalDone    = allItems.filter(i => statusMap[i.key] === 'done').length
-  const totalPartial = allItems.filter(i => statusMap[i.key] === 'partial').length
-  const totalNone    = allItems.length - totalDone - totalPartial
-  const totalPct     = Math.round(((totalDone + totalPartial * 0.5) / allItems.length) * 100)
+  const sum = data?.summary
+  const q = query.trim().toLowerCase()
+  const visible = useMemo(() => (data?.sections ?? [])
+    .filter(sec => !activeSec || sec.code === activeSec)
+    .map(sec => ({
+      sec,
+      items: sec.items.filter(t =>
+        (filter === 'all' || (filter === 'no_files' ? t.files.length === 0 : t.status === filter)) &&
+        (!q || t.no.includes(q) || t.title.toLowerCase().includes(q) || (t.detail ?? '').toLowerCase().includes(q))),
+    }))
+    .filter(g => g.items.length > 0), [data, activeSec, filter, q])
 
-  const secStats = SECTIONS.map(s => {
-    const d = s.items.filter(i => statusMap[i.key] === 'done').length
-    const p = s.items.filter(i => statusMap[i.key] === 'partial').length
-    return { ...s, done: d, partial: p, none: s.items.length - d - p, pct: s.items.length ? Math.round(((d + p * 0.5) / s.items.length) * 100) : 0 }
-  })
-
-  const overviewContent = (
-    <div>
-      <Row gutter={[12, 12]} style={{ marginBottom: 24 }}>
-        {[
-          { label: 'หัวข้อทั้งหมด', value: allItems.length, color: '#a855f7' },
-          { label: 'ทำแล้ว',        value: totalDone,       color: '#22c55e' },
-          { label: 'บางส่วน',       value: totalPartial,    color: '#f59e0b' },
-          { label: 'ยังไม่ได้ทำ',   value: totalNone,       color: '#ef4444' },
-        ].map(s => (
-          <Col xs={12} md={6} key={s.label}>
-            <Card size="small" style={{ textAlign: 'center', background: 'var(--app-surface)', border: `1px solid ${s.color}33`, borderRadius: 10 }}>
-              <div style={{ fontSize: 28, fontWeight: 700, color: s.color }}>{s.value}</div>
-              <div style={{ color: 'var(--app-text-2)', fontSize: 12 }}>{s.label}</div>
-            </Card>
-          </Col>
-        ))}
-      </Row>
-
-      <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
-        <Col xs={24} md={8}>
-          <Card variant="borderless" style={{ background: 'var(--app-surface)', borderRadius: 12 }}>
-            <Text type="secondary" style={{ fontSize: 11, display: 'block', textAlign: 'center', marginBottom: 4 }}>ความคืบหน้ารวม</Text>
-            <EChart height={220} option={{
-              backgroundColor: 'transparent',
-              series: [{
-                type: 'gauge', startAngle: 210, endAngle: -30, min: 0, max: 100,
-                progress: { show: true, width: 16, roundCap: true, itemStyle: { color: { type: 'linear', x: 0, y: 0, x2: 1, y2: 1, colorStops: [{ offset: 0, color: '#6B21A8' }, { offset: 1, color: '#a855f7' }] } } },
-                axisLine: { lineStyle: { width: 16, color: [[1, 'var(--app-border-strong)']] } },
-                pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false }, anchor: { show: false },
-                detail: { valueAnimation: true, formatter: '{value}%', fontSize: 32, fontWeight: 700, color: '#a855f7', offsetCenter: [0, '0%'] },
-                title: { offsetCenter: [0, '38%'], color: 'var(--app-text-2)', fontSize: 11 },
-                data: [{ value: totalPct, name: `${totalDone}/${allItems.length} ข้อ` }],
-              }],
-            }} />
-          </Card>
-        </Col>
-        <Col xs={24} md={8}>
-          <Card variant="borderless" style={{ background: 'var(--app-surface)', borderRadius: 12 }}>
-            <Text type="secondary" style={{ fontSize: 11, display: 'block', textAlign: 'center', marginBottom: 4 }}>สัดส่วนสถานะ</Text>
-            <EChart height={220} option={{
-              backgroundColor: 'transparent',
-              tooltip: { trigger: 'item', backgroundColor: 'var(--app-bg)', borderColor: 'var(--app-border-strong)', textStyle: { color: 'var(--app-text)' }, formatter: (p: { name: string; value: number; percent: number }) => `${escHtml(p.name)}: ${p.value} ข้อ (${p.percent}%)` },
-              legend: { bottom: 0, left: 'center', textStyle: { color: 'var(--app-text-2)', fontSize: 11 }, itemWidth: 10, itemHeight: 10 },
-              series: [{
-                type: 'pie', radius: ['48%', '70%'], center: ['50%', '42%'],
-                itemStyle: { borderColor: 'var(--app-surface)', borderWidth: 2 }, label: { show: false }, labelLine: { show: false },
-                data: [
-                  { name: 'ทำแล้ว', value: totalDone, itemStyle: { color: '#22c55e' } },
-                  { name: 'บางส่วน', value: totalPartial, itemStyle: { color: '#f59e0b' } },
-                  { name: 'ไม่ได้ทำ', value: totalNone, itemStyle: { color: '#ef4444' } },
-                ].filter(d => d.value > 0),
-              }],
-            }} />
-          </Card>
-        </Col>
-        <Col xs={24} md={8}>
-          <Card variant="borderless" style={{ background: 'var(--app-surface)', borderRadius: 12 }}>
-            <Text type="secondary" style={{ fontSize: 11, display: 'block', textAlign: 'center', marginBottom: 4 }}>ความคืบหน้าแต่ละหมวด (%)</Text>
-            <EChart height={220} option={{
-              backgroundColor: 'transparent',
-              tooltip: { trigger: 'axis', backgroundColor: 'var(--app-bg)', borderColor: 'var(--app-border-strong)', textStyle: { color: 'var(--app-text)' } },
-              grid: { left: 56, right: 36, top: 8, bottom: 16 },
-              xAxis: { type: 'value', max: 100, axisLabel: { color: 'var(--app-text-3)', fontSize: 9, formatter: '{value}%' }, splitLine: { lineStyle: { color: 'var(--app-border-strong)' } }, axisLine: { show: false } },
-              yAxis: { type: 'category', data: SECTIONS.map(s => s.no), axisLabel: { color: 'var(--app-text-2)', fontSize: 10 }, axisTick: { show: false }, axisLine: { show: false } },
-              series: [{ type: 'bar', barMaxWidth: 14, label: { show: true, position: 'right', color: 'var(--app-text-2)', fontSize: 9, formatter: '{c}%' }, data: secStats.map(s => ({ value: s.pct, itemStyle: { color: s.color } })) }],
-            }} />
-          </Card>
-        </Col>
-      </Row>
-
-      <Card variant="borderless" style={{ background: 'var(--app-surface)', borderRadius: 12 }}>
-        <Title level={5} style={{ color: 'var(--app-text)', marginTop: 0, marginBottom: 20 }}>ความคืบหน้าแต่ละหมวด</Title>
-        {secStats.map(s => (
-          <div key={s.key} style={{ marginBottom: 18 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-              <Space size={8}>
-                <span style={{ color: s.color }}>{s.icon}</span>
-                <Text style={{ color: 'var(--app-text)', fontSize: 13 }}>
-                  <Text style={{ color: s.color, fontWeight: 700 }}>{s.no}</Text> — {s.title}
-                </Text>
-                <Text type="secondary" style={{ fontSize: 11 }}>({s.items.length} ข้อ)</Text>
-              </Space>
-              <Space size={10}>
-                <Text style={{ color: '#22c55e', fontSize: 12 }}>{s.done} ✓</Text>
-                {s.partial > 0 && <Text style={{ color: '#f59e0b', fontSize: 12 }}>{s.partial} ~</Text>}
-                {s.none > 0 && <Text style={{ color: '#ef4444', fontSize: 12 }}>{s.none} ✗</Text>}
-                <Text style={{ color: s.color, fontWeight: 700, fontSize: 13, minWidth: 36, textAlign: 'right' }}>{s.pct}%</Text>
-              </Space>
-            </div>
-            <Progress percent={s.pct} strokeColor={s.color} railColor="#334155" showInfo={false} />
-          </div>
-        ))}
-      </Card>
-    </div>
-  )
-
-  const tabItems = [
-    {
-      key: 'overview',
-      label: (
-        <Space size={6}>
-          <DashboardOutlined />
-          <span>ภาพรวม</span>
-          {totalNone > 0 && <Badge count={totalNone} size="small" style={{ backgroundColor: '#ef4444' }} />}
-        </Space>
-      ),
-      children: overviewContent,
-    },
-    ...SECTIONS.map(section => {
-      const pending = section.items.filter(i => (statusMap[i.key] || 'none') === 'none').length
-      return {
-        key: section.key,
-        label: (
-          <Space size={6}>
-            <span style={{ color: section.color }}>{section.icon}</span>
-            <span>{section.no}</span>
-            {pending > 0 && <Badge count={pending} size="small" style={{ backgroundColor: '#ef4444' }} />}
-          </Space>
-        ),
-        children: (
-          <SectionContent
-            section={section}
-            statusMap={statusMap}
-            detailMap={detailMap}
-            onStatus={onStatus}
-            onDetail={onDetail}
-          />
-        ),
-      }
-    }),
-  ]
+  let open: { topic: Topic; section: Section } | null = null
+  for (const sec of data?.sections ?? []) {
+    const t = sec.items.find(i => i.key === openKey)
+    if (t) { open = { topic: t, section: sec }; break }
+  }
 
   return (
     <div className="min-h-screen w-full bg-app-bg text-app-text">
       <Navbar />
-      <div className="p-6 md:p-8">
+      <main className="p-6 md:p-8" style={{ maxWidth: 1200, margin: '0 auto' }}>
         <Breadcrumb
           items={[
             { href: '/home', title: <><HomeOutlined /> หน้าหลัก</> },
             { href: '/information-technology', title: <><DesktopOutlined /> งานคอมพิวเตอร์ฯ</> },
-            { title: 'HAIT Star — การประเมินมาตรฐาน' },
+            { title: 'HAIT' },
           ]}
           className="mb-6"
         />
 
-        {/* Header banner */}
-        <div style={{ background: 'linear-gradient(135deg, #1e1040 0%, #2d1b69 50%, #1e293b 100%)', borderRadius: 16, padding: '24px 28px', marginBottom: 24, border: '1px solid rgba(168,85,247,0.3)', position: 'relative', overflow: 'hidden' }}>
-          <div style={{ position: 'absolute', top: 0, right: 0, width: 180, height: 180, background: 'radial-gradient(circle, rgba(168,85,247,0.15) 0%, transparent 70%)', pointerEvents: 'none' }} />
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <span style={{ color: '#a855f7', fontSize: 36 }}><FaMicrochip /></span>
+        {error && (
+          <Alert type="error" showIcon title={error} style={{ marginBottom: 20 }}
+            action={<Button size="small" icon={<ReloadOutlined />} onClick={() => { setLoading(true); load() }}>ลองใหม่</Button>} />
+        )}
+
+        {loading && !data ? (
+          <Skeleton active paragraph={{ rows: 10 }} />
+        ) : data && sum ? (
+          <>
+            <section className={s.hero} aria-labelledby="hait-title">
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <Title level={3} style={{ color: 'var(--app-text)', margin: 0 }}>HAIT Star V1</Title>
-                  <Tag icon={<StarFilled />} color="purple">การประเมินมาตรฐาน</Tag>
+                <h1 id="hait-title" className={s.heroTitle}>ความพร้อมเอกสาร HAIT</h1>
+                <div className={s.bigPct}>{fmtPct(sum.percent)}<small>%</small></div>
+                <p className={s.heroLead}>
+                  เฉลี่ยจาก {sum.topics} หัวข้อใน {data.sections.length} หมวดตามเกณฑ์ของสมาคมเวชสารสนเทศไทย
+                  {sum.last_updated_at ? ` แก้ไขล่าสุด ${fmtDate(sum.last_updated_at)}` : ' ยังไม่มีการบันทึกความคืบหน้า'}
+                </p>
+                <div className={s.counts}>
+                  <span className={s.count}><span className={s.dot} style={{ background: '#4ade80' }} /><b>{sum.done}</b> เสร็จสมบูรณ์</span>
+                  <span className={s.count}><span className={s.dot} style={{ background: '#fbbf24' }} /><b>{sum.in_progress}</b> กำลังดำเนินการ</span>
+                  <span className={s.count}><span className={s.dot} style={{ background: 'rgba(255,255,255,.55)' }} /><b>{sum.not_started}</b> ยังไม่เริ่ม</span>
+                  <span className={s.count}><PaperClipOutlined /><b>{sum.files}</b> ไฟล์แนบ</span>
                 </div>
-                <Text style={{ color: 'var(--app-text-2)' }}>สมาคมเวชสารสนเทศไทย (TMI) • 7 หมวด • {allItems.length} หัวข้อ</Text>
               </div>
+              <Shelf sections={data.sections} active={activeSec} onToggle={c => setActiveSec(p => (p === c ? null : c))} />
+            </section>
+
+            <div className={s.toolbar}>
+              <div className={s.segWrap}>
+              <Segmented<Filter>
+                value={filter}
+                onChange={setFilter}
+                options={FILTERS.map(f => ({
+                  value: f.value,
+                  label: f.value === 'no_files' ? `${f.label} (${sum.topics_without_files})` : f.label,
+                }))}
+              />
+              </div>
+              <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                {activeSec && <Button type="link" onClick={() => setActiveSec(null)}>แสดงทุกหมวด</Button>}
+                <Input allowClear prefix={<SearchOutlined />} placeholder="ค้นหาเลขข้อหรือชื่อหัวข้อ" value={query} onChange={e => setQuery(e.target.value)} style={{ width: 260 }} />
+              </span>
             </div>
-            <div style={{ display: 'flex', gap: 20 }}>
-              {[
-                { v: `${totalPct}%`, l: 'ความคืบหน้า', c: '#a855f7' },
-                { v: totalDone,      l: 'ทำแล้ว',       c: '#22c55e' },
-                { v: totalNone,      l: 'ยังไม่ทำ',     c: '#ef4444' },
-              ].map(s => (
-                <div key={s.l} style={{ textAlign: 'center' }}>
-                  <div style={{ fontSize: 26, fontWeight: 700, color: s.c }}>{s.v}</div>
-                  <div style={{ color: 'var(--app-text-3)', fontSize: 11 }}>{s.l}</div>
+
+            {visible.length === 0 && (
+              <div className={`${s.rows} ${s.empty}`}>ไม่มีหัวข้อที่ตรงกับตัวกรองนี้ ลองเลือก “ทั้งหมด” หรือล้างคำค้นหา</div>
+            )}
+
+            {visible.map(({ sec, items }) => (
+              <section key={sec.code} className={s.group} style={{ ['--sec-color' as string]: sec.color }} aria-labelledby={`hait-sec-${sec.code}`}>
+                <div className={s.groupHead}>
+                  <span className={s.groupNo}>{sec.icon && ICONS[sec.icon]} {sec.no_label}</span>
+                  <h2 id={`hait-sec-${sec.code}`} className={s.groupTitle}>{sec.title}</h2>
+                  <span className={s.groupMeta}>
+                    เสร็จ {sec.summary.done}/{sec.summary.topics} หัวข้อ <b>{fmtPct(sec.summary.percent)}%</b>
+                  </span>
                 </div>
-              ))}
-            </div>
-          </div>
-          <Progress percent={totalPct} strokeColor={{ '0%': '#6B21A8', '100%': '#a855f7' }} railColor="rgba(255,255,255,0.1)" style={{ marginTop: 16 }} format={() => null} />
-        </div>
+                <div className={s.rows}>
+                  {items.map(t => <TopicRow key={t.key} t={t} onOpen={() => openTopic(t)} />)}
+                </div>
+              </section>
+            ))}
+          </>
+        ) : null}
 
-        <Tabs activeKey={activeTab} onChange={setActiveTab} type="card" items={tabItems} />
-
-        <Divider style={{ borderColor: 'var(--app-border-strong)', marginTop: 24 }} />
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <Button type="primary" icon={<SaveOutlined />} size="large" onClick={() => messageApi.success('บันทึกผลการประเมินเรียบร้อยแล้ว')} style={{ backgroundColor: '#6B21A8', borderColor: '#6B21A8', minWidth: 180 }}>
-            บันทึกผลการประเมินทั้งหมด
-          </Button>
-        </div>
-      </div>
+        <TopicDrawer topic={open?.topic ?? null} section={open?.section ?? null} draft={draft} setDraft={setDraft} onClose={() => setOpenKey(null)} onChanged={load} />
+      </main>
     </div>
   )
 }
 
 export default function HaitPage() {
   const { mode } = useThemeMode()
-  const isDark = mode === 'dark'
   return (
-    <ConfigProvider theme={{ algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { colorPrimary: '#6B21A8', borderRadius: 8 } }}>
+    <ConfigProvider theme={{ algorithm: mode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { colorPrimary: '#006a5a', borderRadius: 8 },
+      components: {
+        Segmented: {
+          itemSelectedBg: '#006a5a', itemSelectedColor: '#ffffff',
+          trackBg: mode === 'dark' ? '#0b1324' : '#dfe7ee', itemColor: mode === 'dark' ? '#cbd5e1' : '#334155',
+          itemHoverColor: mode === 'dark' ? '#ffffff' : '#0f172a', trackPadding: 3,
+        },
+      } }}>
       <App>
         <HaitPageContent />
       </App>
