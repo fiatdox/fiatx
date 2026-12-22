@@ -23,7 +23,7 @@ const NAV = [
   { href: '/medical-data/statistics-request', label: 'ขอข้อมูล', icon: <FormOutlined /> },
   { href: '/medical-data/statistics-review', label: 'ตรวจสอบ/อนุมัติ', icon: <AuditOutlined />, head: true },
   { href: '/medical-data/statistics-tasks', label: 'งานที่ได้รับมอบหมาย', icon: <CarryOutOutlined /> },
-  { href: '/medical-data/statistics-request-dashboard', label: 'สรุปคำขอ', icon: <PieChartOutlined /> },
+  { href: '/medical-data/statistics-request-dashboard', label: 'แดชบอร์ดคำขอ', icon: <PieChartOutlined /> },
 ]
 
 function ShellBody({ title, icon, lead, side, children }: { title: string; icon: React.ReactNode; lead: string; side?: React.ReactNode; children: React.ReactNode }) {
@@ -89,7 +89,7 @@ export function Tile({ tone, value, label, sub, on, onClick }: { tone: ToneName;
 }
 
 /** แท่งแนวนอนพร้อมตัวเลข — อ่านค่าได้โดยไม่ต้องชี้ */
-export function Bars({ items, unit = '', color, total }: { items: { name: string; value: number; tone?: ToneName }[]; unit?: string; color?: string; total?: number }) {
+export function Bars({ items, unit = '', color, total, picked, onPick }: { items: { name: string; value: number; tone?: ToneName }[]; unit?: string; color?: string; total?: number; picked?: string; onPick?: (name: string) => void }) {
   const tone = useTone()
   const max = Math.max(1, ...items.map(i => i.value))
   if (!items.length) return <p className={s.empty}>ยังไม่มีข้อมูล</p>
@@ -97,7 +97,9 @@ export function Bars({ items, unit = '', color, total }: { items: { name: string
     <ul className={s.bars}>
       {items.map(i => (
         <li key={i.name}>
-          <span className={s.barName} title={i.name}>{i.name}</span>
+          {onPick
+            ? <button type="button" className={`${s.barName} ${s.barPick}`} title={i.name} aria-pressed={picked === i.name} onClick={() => onPick(i.name)}>{i.name}</button>
+            : <span className={s.barName} title={i.name}>{i.name}</span>}
           <b>{i.value.toLocaleString('th-TH')}{unit}{total ? <em> ({((i.value / total) * 100).toLocaleString('th-TH', { maximumFractionDigits: 1 })}%)</em> : null}</b>
           <div className={s.track}><div className={s.fill} style={{ width: `${(i.value / max) * 100}%`, ['--b' as string]: i.tone ? tone(i.tone).bd : color }} /></div>
         </li>

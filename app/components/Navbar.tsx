@@ -307,7 +307,7 @@ const MENU_TREE: NavItem[] = [
       { key: '/medical-data/statistics-request', icon: <FaClipboardList />, label: 'ขอข้อมูลสถิติ' },
       { key: '/medical-data/statistics-review', icon: <FaUserShield />, label: 'ตรวจสอบ/อนุมัติคำขอ (หัวหน้ากลุ่ม)' },
       { key: '/medical-data/statistics-tasks', icon: <FaTasks />, label: 'งานที่ได้รับมอบหมาย' },
-      { key: '/medical-data/statistics-request-dashboard', icon: <FaTachometerAlt />, label: 'Dashboard คำขอข้อมูล' },
+      { key: '/medical-data/statistics-request-dashboard', icon: <FaTachometerAlt />, label: 'แดชบอร์ดคำขอข้อมูล' },
     ]
   },
   {

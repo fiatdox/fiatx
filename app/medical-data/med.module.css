@@ -79,6 +79,25 @@ button.tile:hover { background: var(--stripe); }
 .track { grid-column: 1 / -1; height: 12px; border-radius: 4px; background: var(--stripe); border: 1px solid var(--line); overflow: hidden; }
 .fill { height: 100%; min-width: 2px; background: var(--b, #0f766e); }
 
+.barPick { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; text-align: left; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.barPick[aria-pressed="true"] { padding: 1px 8px; border-radius: 6px; background: #00564a; color: #fff; text-decoration: none; }
+
+/* ตารางหน่วยงาน × จุดประสงค์ */
+.matrixWrap { overflow-x: auto; border: 2px solid var(--line); border-radius: 10px; }
+.matrix { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 15px; color: var(--ink); }
+.matrix th, .matrix td { padding: 10px 12px; border: 1px solid var(--line); text-align: center; font-variant-numeric: tabular-nums; }
+.matrix thead th { background: #00564a; color: #fff; font-size: 14px; }
+.matrix th:first-child { text-align: left; min-width: 190px; font-weight: 600; }
+.matrix tbody th { position: sticky; left: 0; background: var(--app-surface); }
+.matrix td[data-lv="1"] { background: #d9f0ea; }
+.matrix td[data-lv="2"] { background: #a7dacd; }
+.matrix td[data-lv="3"] { background: #0b5e52; color: #fff; font-weight: 700; }
+.matrix td[data-lv="4"] { background: #003d34; color: #fff; font-weight: 700; }
+:global([data-theme="dark"]) .matrix td[data-lv="1"] { background: #173c3a; }
+:global([data-theme="dark"]) .matrix td[data-lv="2"] { background: #0f524a; color: #fff; }
+:global([data-theme="dark"]) .matrix td[data-lv="3"] { background: #5eead4; color: #042f2a; font-weight: 700; }
+:global([data-theme="dark"]) .matrix td[data-lv="4"] { background: #ccfbf1; color: #042f2a; font-weight: 700; }
+
 /* ── รายละเอียดคำขอ ── */
 .who { padding: 14px 16px; border: 2px solid var(--line); border-radius: 10px; }
 .who b { font-size: 17px; color: var(--ink); }
