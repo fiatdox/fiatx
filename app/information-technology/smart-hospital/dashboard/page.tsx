@@ -1,540 +1,185 @@
 'use client'
-import { escHtml } from '@/app/lib/chartKit'
-import React, { useEffect, useMemo, useState } from 'react'
-import {
-  Card, Typography, ConfigProvider, Row, Col, Tag,
-  Progress, Divider, Space, Button, theme, Empty
-} from 'antd'
-import Breadcrumb from '@/app/components/AppBreadcrumb'
-import {
-  HomeOutlined, DesktopOutlined, EditOutlined, ReloadOutlined,
-  TrophyOutlined, CheckCircleOutlined, WarningOutlined
-} from '@ant-design/icons'
-import { FaHospitalAlt } from 'react-icons/fa'
+// Smart Hospital — ภาพรวมแบบประเมิน 4 ด้าน (แนวเดียวกับหน้า HAIT Star · สไตล์กลาง app/components/board)
+// คะแนนเก็บในเบราว์เซอร์ (localStorage) ผ่าน ../data · แก้ไขคะแนนที่ /information-technology/smart-hospital/edit
+import React, { useMemo, useReducer, useState } from 'react'
+import { App, Button, ConfigProvider, Input, Segmented, Skeleton, theme } from 'antd'
+import { DesktopOutlined, EditOutlined, HomeOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import Link from 'next/link'
 import Navbar from '../../../components/Navbar'
+import Breadcrumb from '@/app/components/AppBreadcrumb'
 import { useThemeMode } from '@/app/components/ThemeProvider'
-import EChart from '../../../components/EChart'
-import { StatCard } from '@/app/components/StatCard'
-import { defaultDimensions, dimensionTotals, loadDimensions, type Dimension } from '../data'
+import s from '@/app/components/board/board.module.css'
+import { dimensionTotals, type AssessItem } from '../data'
+import { LEVEL, ScoreShelf, TARGET, boardTheme, itemPct, levelOf, num, reqGap, useSavedDimensions, type Level } from '../shared'
 
-const { Title, Text } = Typography
+type Filter = 'all' | Level | 'req_gap'
 
-const statusColor = (pct: number) => {
-  if (pct >= 80) return '#22c55e'
-  if (pct >= 60) return '#84cc16'
-  if (pct >= 40) return '#f59e0b'
-  return '#ef4444'
+// ── แถวหัวข้อ ──────────────────────────────────────────────────────────────
+function ItemRow({ it, sub }: { it: AssessItem; sub?: React.ReactNode }) {
+  const pct = itemPct(it)
+  const lv = LEVEL[levelOf(pct)]
+  const gap = reqGap(it)
+  return (
+    <div className={`${s.row} ${s.rowStatic} ${s.rowScore}`}>
+      <span className={s.rowNo}>{it.no}</span>
+      <span className={s.rowTitle}>
+        {it.name}
+        <span className={s.rowSub}>{lv.label} ได้ {num(it.earnedScore)} จาก {num(it.maxScore)} คะแนน{sub}</span>
+      </span>
+      <span className={s.bar} aria-hidden>
+        <span className={s.barFill} style={{ width: `${pct}%`, background: lv.color, display: 'block' }} />
+      </span>
+      <span className={s.rowReq}>
+        {it.requiredMax > 0 ? (
+          <>
+            คะแนนจำเป็น <b>{num(it.requiredEarned)}/{num(it.requiredMax)}</b>
+            <br />
+            {gap > 0 ? <span style={{ color: LEVEL.poor.color, fontWeight: 600 }}>ขาด {num(gap)}</span> : <span style={{ color: LEVEL.excellent.color }}>ครบ</span>}
+          </>
+        ) : <span style={{ color: 'var(--app-text-3)' }}>ไม่มีคะแนนจำเป็น</span>}
+      </span>
+      <span className={s.rowPct} style={{ color: lv.color }}>{pct}%</span>
+    </div>
+  )
 }
 
-const statusGrad = (pct: number): [string, string] => {
-  if (pct >= 80) return ['#10b981', '#34d399']
-  if (pct >= 60) return ['#84cc16', '#a3e635']
-  if (pct >= 40) return ['#f59e0b', '#fb923c']
-  return ['#f43f5e', '#fb7185']
-}
+function PageContent() {
+  const [version, reload] = useReducer((n: number) => n + 1, 0)
+  const dims = useSavedDimensions(version)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [query, setQuery] = useState('')
+  const [activeDim, setActiveDim] = useState<string | null>(null)
 
-const statusTag = (pct: number) => {
-  if (pct >= 80) return { label: 'ดีเยี่ยม', color: 'success' as const }
-  if (pct >= 60) return { label: 'ดี', color: 'processing' as const }
-  if (pct >= 40) return { label: 'พอใช้', color: 'warning' as const }
-  return { label: 'ต้องปรับปรุง', color: 'error' as const }
-}
+  const totals = useMemo(() => (dims ?? []).map(dimensionTotals), [dims])
+  const all = useMemo(() => (dims ?? []).flatMap(d => d.items.map(it => ({ d, it }))), [dims])
 
-const PageContent = () => {
-  const { mode } = useThemeMode()
-  const isDark = mode === 'dark'
-  const [dims, setDims] = useState<Dimension[]>(defaultDimensions)
-  const [hydrated, setHydrated] = useState(false)
-
-  useEffect(() => {
-    setDims(loadDimensions())
-    setHydrated(true)
-  }, [])
-
-  const totals = useMemo(() => dims.map(dimensionTotals), [dims])
-
-  const overall = useMemo(() => {
-    const max = totals.reduce((s, t) => s + t.max, 0)
-    const earned = totals.reduce((s, t) => s + t.earned, 0)
-    const reqMax = totals.reduce((s, t) => s + t.reqMax, 0)
-    const reqEarned = totals.reduce((s, t) => s + t.reqEarned, 0)
-    return {
-      max, earned, reqMax, reqEarned,
-      pct: max > 0 ? Math.round((earned / max) * 100) : 0,
-      reqPct: reqMax > 0 ? Math.round((reqEarned / reqMax) * 100) : 0,
-    }
-  }, [totals])
-
-  const itemCount = dims.reduce((s, d) => s + d.items.length, 0)
-  const goodCount = dims.flatMap(d => d.items).filter(i => i.maxScore > 0 && (i.earnedScore / i.maxScore) >= 0.8).length
-  const riskCount = dims.flatMap(d => d.items).filter(i => i.maxScore > 0 && (i.earnedScore / i.maxScore) < 0.4).length
-
-  const gaugeOption = useMemo(() => ({
-    backgroundColor: 'transparent',
-    series: [{
-      type: 'gauge',
-      startAngle: 210,
-      endAngle: -30,
-      min: 0,
-      max: 100,
-      progress: { show: true, width: 18, roundCap: true, itemStyle: {
-        color: { type: 'linear', x: 0, y: 0, x2: 1, y2: 0,
-          colorStops: [{ offset: 0, color: '#6B21A8' }, { offset: 1, color: '#a855f7' }] } } },
-      pointer: { show: false },
-      axisLine: { lineStyle: { width: 18, color: [[1, 'var(--app-surface)']] } },
-      axisTick: { show: false },
-      splitLine: { show: false },
-      axisLabel: { show: false },
-      anchor: { show: false },
-      title: { show: true, offsetCenter: [0, '70%'], fontSize: 13, color: 'var(--app-text-2)' },
-      detail: {
-        valueAnimation: true,
-        offsetCenter: [0, '0%'],
-        fontSize: 42,
-        fontWeight: 700,
-        color: 'var(--app-text)',
-        formatter: (v: number) => `${Math.round(v)}%`
-      },
-      data: [{ value: overall.pct, name: `${overall.earned} / ${overall.max} คะแนน` }]
-    }]
-  }), [overall])
-
-  const dimBarOption = useMemo(() => ({
-    backgroundColor: 'transparent',
-    tooltip: {
-      trigger: 'axis', axisPointer: { type: 'shadow' },
-      backgroundColor: 'var(--app-bg)', borderColor: 'var(--app-border-strong)', textStyle: { color: 'var(--app-text)' },
-      formatter: (params: { dataIndex: number }[] | { dataIndex: number }) => {
-        const p = Array.isArray(params) ? params[0] : params
-        const t = totals[p.dataIndex]
-        const d = dims[p.dataIndex]
-        return `<b>${escHtml(d.short)}</b><br/>${escHtml(d.name)}<br/>คะแนน: <b>${t.earned}</b> / ${t.max} (${t.pct}%)<br/>คะแนนจำเป็น: <b>${t.reqEarned}</b> / ${t.reqMax}`
-      }
-    },
-    grid: { left: 60, right: 30, top: 30, bottom: 50 },
-    xAxis: {
-      type: 'category',
-      data: dims.map(d => `ด้าน ${d.no}\n${d.short}`),
-      axisLine: { lineStyle: { color: 'var(--app-border-strong)' } },
-      axisLabel: { color: 'var(--app-text)', fontSize: 12, lineHeight: 16 }
-    },
-    yAxis: {
-      type: 'value', max: 100, name: 'ร้อยละ',
-      nameTextStyle: { color: 'var(--app-text-2)' },
-      axisLabel: { color: 'var(--app-text-2)', formatter: '{value}%' },
-      splitLine: { lineStyle: { color: 'var(--app-surface)' } }
-    },
-    series: [{
-      type: 'bar', barWidth: 48,
-      data: totals.map((t, i) => ({
-        value: t.pct,
-        itemStyle: {
-          borderRadius: [8, 8, 0, 0],
-          color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
-            colorStops: [{ offset: 0, color: dims[i].color }, { offset: 1, color: dims[i].color + '55' }] }
-        }
-      })),
-      label: { show: true, position: 'top', color: 'var(--app-text)', formatter: '{c}%' },
-      markLine: {
-        symbol: 'none', silent: true,
-        lineStyle: { color: '#22c55e', type: 'dashed' },
-        data: [{ yAxis: 80, label: { color: '#22c55e', formatter: 'เป้าหมาย 80%' } }]
-      }
-    }]
-  }), [dims, totals])
-
-  const reqStackOption = useMemo(() => ({
-    backgroundColor: 'transparent',
-    tooltip: {
-      trigger: 'axis', axisPointer: { type: 'shadow' },
-      backgroundColor: 'var(--app-bg)', borderColor: 'var(--app-border-strong)', textStyle: { color: 'var(--app-text)' },
-      formatter: (params: { dataIndex: number; seriesName: string; value: number }[]) => {
-        const i = params[0].dataIndex
-        const d = dims[i]
-        const t = totals[i]
-        const gap = t.reqMax - t.reqEarned
-        return `<b>${escHtml(d.short)}</b> (ด้าน ${d.no})<br/>คะแนนจำเป็นที่ได้: <b style="color:#22c55e">${t.reqEarned}</b><br/>ส่วนที่ขาด: <b style="color:#ef4444">${gap}</b><br/>คะแนนจำเป็นเต็ม: <b>${t.reqMax}</b><br/>ความสำเร็จ: <b>${t.reqPct}%</b>`
-      }
-    },
-    legend: { data: ['คะแนนจำเป็นที่ได้', 'ส่วนที่ขาด'], bottom: 0, textStyle: { color: 'var(--app-text)' } },
-    grid: { left: 50, right: 30, top: 30, bottom: 50 },
-    xAxis: {
-      type: 'category',
-      data: dims.map(d => `ด้าน ${d.no}\n${d.short}`),
-      axisLine: { lineStyle: { color: 'var(--app-border-strong)' } },
-      axisLabel: { color: 'var(--app-text)', fontSize: 12, lineHeight: 16 }
-    },
-    yAxis: {
-      type: 'value', name: 'คะแนน',
-      nameTextStyle: { color: 'var(--app-text-2)' },
-      axisLabel: { color: 'var(--app-text-2)' },
-      splitLine: { lineStyle: { color: 'var(--app-surface)' } }
-    },
-    series: [
-      {
-        name: 'คะแนนจำเป็นที่ได้', type: 'bar', stack: 'req', barWidth: 44,
-        itemStyle: { color: '#22c55e', borderRadius: [0, 0, 0, 0] },
-        label: { show: true, color: '#fff', fontWeight: 700, formatter: (p: { value: number }) => p.value > 0 ? String(p.value) : '' },
-        data: totals.map(t => t.reqEarned)
-      },
-      {
-        name: 'ส่วนที่ขาด', type: 'bar', stack: 'req',
-        itemStyle: { color: '#ef4444', borderRadius: [6, 6, 0, 0] },
-        label: { show: true, color: '#fff', fontWeight: 700, formatter: (p: { value: number }) => p.value > 0 ? `-${p.value}` : '' },
-        data: totals.map(t => t.reqMax - t.reqEarned)
-      }
-    ]
-  }), [dims, totals])
-
-  const reqGapItems = useMemo(() => {
-    return dims.flatMap(d => d.items.map(it => ({
-      dim: d, item: it,
-      gap: it.requiredMax - it.requiredEarned,
-      pct: it.requiredMax > 0 ? Math.round((it.requiredEarned / it.requiredMax) * 100) : 100
-    })))
-      .filter(x => x.item.requiredMax > 0 && x.gap > 0)
-      .sort((a, b) => b.gap - a.gap)
-      .slice(0, 10)
-  }, [dims])
-
-  const reqGapOption = useMemo(() => ({
-    backgroundColor: 'transparent',
-    tooltip: {
-      trigger: 'axis', axisPointer: { type: 'shadow' },
-      backgroundColor: 'var(--app-bg)', borderColor: 'var(--app-border-strong)', textStyle: { color: 'var(--app-text)' },
-      formatter: (params: { dataIndex: number }[] | { dataIndex: number }) => {
-        const p = Array.isArray(params) ? params[0] : params
-        const x = reqGapItems[p.dataIndex]
-        return `<b>${escHtml(x.item.no)} ${escHtml(x.item.name)}</b><br/>ด้าน: ${escHtml(x.dim.short)}<br/>จำเป็นที่ได้: <b>${x.item.requiredEarned}</b> / ${x.item.requiredMax}<br/>ส่วนที่ขาด: <b style="color:#ef4444">${x.gap}</b> คะแนน (${x.pct}%)`
-      }
-    },
-    grid: { left: 8, right: 80, top: 10, bottom: 10, containLabel: true },
-    xAxis: {
-      type: 'value',
-      axisLabel: { color: 'var(--app-text-2)' },
-      splitLine: { lineStyle: { color: 'var(--app-surface)' } }
-    },
-    yAxis: {
-      type: 'category', inverse: true,
-      data: reqGapItems.map(x => `${x.item.no} ${x.item.name.length > 26 ? x.item.name.slice(0, 26) + '…' : x.item.name}`),
-      axisLine: { lineStyle: { color: 'var(--app-border-strong)' } },
-      axisLabel: { color: 'var(--app-text)', fontSize: 11 }
-    },
-    series: [{
-      type: 'bar', barWidth: 16,
-      data: reqGapItems.map(x => ({
-        value: x.gap,
-        itemStyle: { color: x.dim.color, borderRadius: [0, 4, 4, 0] }
-      })),
-      label: {
-        show: true, position: 'right', color: 'var(--app-text)',
-        formatter: (p: { dataIndex: number; value: number }) => {
-          const x = reqGapItems[p.dataIndex]
-          return `ขาด ${p.value} (${x.pct}%)`
-        }
-      }
-    }]
-  }), [reqGapItems])
-
-  const radarOption = useMemo(() => ({
-    backgroundColor: 'transparent',
-    tooltip: {
-      backgroundColor: 'var(--app-bg)', borderColor: 'var(--app-border-strong)', textStyle: { color: 'var(--app-text)' },
-    },
-    legend: {
-      data: ['ผลการประเมิน', 'คะแนนจำเป็น'],
-      bottom: 0, textStyle: { color: 'var(--app-text)' }
-    },
-    radar: {
-      indicator: dims.map(d => ({ name: `ด้าน ${d.no} ${d.short}`, max: 100 })),
-      splitArea: { areaStyle: { color: ['rgba(168,85,247,0.04)', 'rgba(168,85,247,0.08)'] } },
-      axisLine: { lineStyle: { color: 'var(--app-border-strong)' } },
-      splitLine: { lineStyle: { color: 'var(--app-border-strong)' } },
-      axisName: { color: 'var(--app-text)' }
-    },
-    series: [{
-      type: 'radar',
-      data: [
-        {
-          name: 'ผลการประเมิน',
-          value: totals.map(t => t.pct),
-          areaStyle: { color: 'rgba(168,85,247,0.35)' },
-          lineStyle: { color: '#a855f7', width: 2 },
-          itemStyle: { color: '#a855f7' }
-        },
-        {
-          name: 'คะแนนจำเป็น',
-          value: totals.map(t => t.reqPct),
-          areaStyle: { color: 'rgba(34,197,94,0.18)' },
-          lineStyle: { color: '#22c55e', width: 2, type: 'dashed' },
-          itemStyle: { color: '#22c55e' }
-        }
-      ]
-    }]
-  }), [dims, totals])
-
-  const dimItemOption = (d: Dimension) => {
-    const items = d.items
-    return {
-      backgroundColor: 'transparent',
-      tooltip: {
-        trigger: 'axis', axisPointer: { type: 'shadow' },
-        backgroundColor: 'var(--app-bg)', borderColor: 'var(--app-border-strong)', textStyle: { color: 'var(--app-text)' },
-        formatter: (params: { dataIndex: number }[] | { dataIndex: number }) => {
-          const p = Array.isArray(params) ? params[0] : params
-          const it = items[p.dataIndex]
-          const pct = it.maxScore > 0 ? Math.round((it.earnedScore / it.maxScore) * 100) : 0
-          return `<b>${escHtml(it.no)} ${escHtml(it.name)}</b><br/>คะแนน: <b>${it.earnedScore}</b> / ${it.maxScore} (${pct}%)<br/>จำเป็น: ${it.requiredEarned} / ${it.requiredMax}`
-        }
-      },
-      grid: { left: 8, right: 60, top: 10, bottom: 10, containLabel: true },
-      xAxis: {
-        type: 'value', max: 100,
-        axisLabel: { color: 'var(--app-text-2)', formatter: '{value}%' },
-        splitLine: { lineStyle: { color: 'var(--app-surface)' } }
-      },
-      yAxis: {
-        type: 'category',
-        data: items.map(i => `${i.no}`),
-        inverse: true,
-        axisLine: { lineStyle: { color: 'var(--app-border-strong)' } },
-        axisLabel: { color: 'var(--app-text)', fontSize: 11 }
-      },
-      series: [{
-        type: 'bar', barWidth: 14,
-        data: items.map(i => {
-          const pct = i.maxScore > 0 ? Math.round((i.earnedScore / i.maxScore) * 100) : 0
-          return {
-            value: pct,
-            itemStyle: { color: statusColor(pct), borderRadius: [0, 4, 4, 0] }
-          }
-        }),
-        label: {
-          show: true, position: 'right', color: 'var(--app-text)',
-          formatter: (p: { dataIndex: number; value: number }) => {
-            const it = items[p.dataIndex]
-            return `${it.earnedScore}/${it.maxScore}`
-          }
-        }
-      }]
-    }
-  }
-
-  if (!hydrated) {
+  if (!dims) {
     return (
       <div className="min-h-screen w-full bg-app-bg text-app-text">
         <Navbar />
-        <div className="p-6 md:p-8"><Empty description="กำลังโหลด..." /></div>
+        <main className="p-6 md:p-8" style={{ maxWidth: 1200, margin: '0 auto' }}><Skeleton active paragraph={{ rows: 10 }} /></main>
       </div>
     )
   }
 
+  const max = totals.reduce((a, t) => a + t.max, 0)
+  const earned = totals.reduce((a, t) => a + t.earned, 0)
+  const reqMax = totals.reduce((a, t) => a + t.reqMax, 0)
+  const reqEarned = totals.reduce((a, t) => a + t.reqEarned, 0)
+  const pct = max > 0 ? Math.round((earned / max) * 100) : 0
+  const reqPct = reqMax > 0 ? Math.round((reqEarned / reqMax) * 100) : 100
+  const count = (lv: Level) => all.filter(x => levelOf(itemPct(x.it)) === lv).length
+  const gapCount = all.filter(x => reqGap(x.it) > 0).length
+  const priority = all.filter(x => reqGap(x.it) > 0).sort((a, b) => reqGap(b.it) - reqGap(a.it)).slice(0, 10)
+
+  const q = query.trim().toLowerCase()
+  const groups = dims
+    .map((d, i) => ({
+      d, t: totals[i],
+      items: d.items.filter(it =>
+        (filter === 'all' || (filter === 'req_gap' ? reqGap(it) > 0 : levelOf(itemPct(it)) === filter)) &&
+        (!q || it.no.includes(q) || it.name.toLowerCase().includes(q))),
+    }))
+    .filter(g => (!activeDim || g.d.key === activeDim) && g.items.length > 0)
+
+  const FILTERS: { value: Filter; label: string }[] = [
+    { value: 'all', label: 'ทั้งหมด' },
+    { value: 'poor', label: `ต้องปรับปรุง (${count('poor')})` },
+    { value: 'fair', label: `พอใช้ (${count('fair')})` },
+    { value: 'good', label: `ดี (${count('good')})` },
+    { value: 'excellent', label: `ดีเยี่ยม (${count('excellent')})` },
+    { value: 'req_gap', label: `ขาดคะแนนจำเป็น (${gapCount})` },
+  ]
+
   return (
     <div className="min-h-screen w-full bg-app-bg text-app-text">
       <Navbar />
-      <div className="p-6 md:p-8">
+      <main className="p-6 md:p-8" style={{ maxWidth: 1200, margin: '0 auto' }}>
         <Breadcrumb
           items={[
             { href: '/home', title: <><HomeOutlined /> หน้าหลัก</> },
             { href: '/information-technology', title: <><DesktopOutlined /> งานคอมพิวเตอร์ฯ</> },
-            { title: 'Smart Hospital — Dashboard' },
+            { title: 'Smart Hospital' },
           ]}
           className="mb-6"
         />
 
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div className="flex items-center gap-3">
-            <span className="text-3xl" style={{ color: '#a855f7' }}><FaHospitalAlt /></span>
-            <div>
-              <Title level={2} style={{ color: '#a855f7', margin: 0 }}>Smart Hospital — แบบประเมินภาพรวม</Title>
-              <Text type="secondary">มาตรฐานการพัฒนาโรงพยาบาลอัจฉริยะ 4 ด้าน — Dashboard</Text>
+        <section className={s.hero} aria-labelledby="sh-title">
+          <div>
+            <h1 id="sh-title" className={s.heroTitle}>ผลประเมิน Smart Hospital</h1>
+            <div className={s.bigPct}>{pct}<small>%</small></div>
+            <p className={s.heroLead}>
+              ได้ {num(earned)} จาก {num(max)} คะแนน ใน {all.length} หัวข้อ 4 ด้าน
+              ตามมาตรฐานการพัฒนาโรงพยาบาลอัจฉริยะ เป้าหมายแต่ละด้าน {TARGET}%
+            </p>
+            <div className={s.counts}>
+              <span className={s.count}><b>{reqPct}%</b> คะแนนจำเป็น ({num(reqEarned)}/{num(reqMax)})</span>
+              <span className={s.count}><span className={s.dot} style={{ background: '#4ade80' }} /><b>{count('excellent')}</b> ดีเยี่ยม</span>
+              <span className={s.count}><span className={s.dot} style={{ background: '#fca5a5' }} /><b>{count('poor')}</b> ต้องปรับปรุง</span>
+            </div>
+            <div className={s.heroActions}>
+              <Link href="/information-technology/smart-hospital/edit">
+                <Button icon={<EditOutlined />} style={{ background: '#fff', borderColor: '#fff', color: '#006a5a', fontWeight: 600 }}>แก้ไขคะแนนประเมิน</Button>
+              </Link>
+              <Button icon={<ReloadOutlined />} onClick={reload} style={{ background: 'transparent', borderColor: 'rgba(255,255,255,.75)', color: '#fff' }}>โหลดใหม่</Button>
             </div>
           </div>
-          <Space>
-            <Button icon={<ReloadOutlined />} onClick={() => setDims(loadDimensions())}>โหลดใหม่</Button>
-            <Link href="/information-technology/smart-hospital/edit">
-              <Button type="primary" icon={<EditOutlined />}>แก้ไขคะแนนประเมิน</Button>
-            </Link>
-          </Space>
+          <ScoreShelf dims={dims} active={activeDim} onToggle={k => setActiveDim(p => (p === k ? null : k))} />
+        </section>
+
+        {priority.length > 0 && !activeDim && filter === 'all' && !q && (
+          <section className={s.group} style={{ ['--sec-color' as string]: LEVEL.poor.color }} aria-labelledby="sh-priority">
+            <div className={s.groupHead}>
+              <span className={s.groupNo}>เร่งพัฒนาก่อน</span>
+              <h2 id="sh-priority" className={s.groupTitle}>หัวข้อที่ขาดคะแนนจำเป็นมากที่สุด</h2>
+              <span className={s.groupMeta}>ขาดรวม <b>{num(reqMax - reqEarned)}</b> คะแนน</span>
+            </div>
+            <div className={s.rows}>
+              {priority.map(({ d, it }) => <ItemRow key={it.key} it={it} sub={<> ด้าน {d.no} {d.short}</>} />)}
+            </div>
+          </section>
+        )}
+
+        <div className={s.toolbar}>
+          <div className={s.segWrap}>
+            <Segmented<Filter> value={filter} onChange={setFilter} options={FILTERS} />
+          </div>
+          <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {activeDim && <Button type="link" onClick={() => setActiveDim(null)}>แสดงทุกด้าน</Button>}
+            <Input allowClear prefix={<SearchOutlined />} placeholder="ค้นหาเลขข้อหรือชื่อหัวข้อ" value={query} onChange={e => setQuery(e.target.value)} style={{ width: 260 }} />
+          </span>
         </div>
 
-        {/* KPI Row */}
-        <Row gutter={[16, 16]} className="mb-4">
-          <Col xs={24} sm={12} lg={6}>
-            <StatCard
-              accent={statusGrad(overall.pct)} isDark={isDark}
-              label="ภาพรวมคะแนนประเมิน" suffix="%"
-              value={overall.pct}
-              icon={<TrophyOutlined />}
-              footer={<>
-                <Progress percent={overall.pct} strokeColor={{ from: statusGrad(overall.pct)[0], to: statusGrad(overall.pct)[1] }} showInfo={false} />
-                <Text type="secondary" className="text-xs">{overall.earned} / {overall.max} คะแนน</Text>
-              </>}
-            />
-          </Col>
-          <Col xs={24} sm={12} lg={6}>
-            <StatCard
-              accent="emerald" isDark={isDark}
-              label="คะแนนจำเป็น (Mandatory)" suffix="%"
-              value={overall.reqPct}
-              icon={<CheckCircleOutlined />}
-              footer={<>
-                <Progress percent={overall.reqPct} strokeColor={{ from: '#10b981', to: '#34d399' }} showInfo={false} />
-                <Text type="secondary" className="text-xs">{overall.reqEarned} / {overall.reqMax} คะแนน</Text>
-              </>}
-            />
-          </Col>
-          <Col xs={24} sm={12} lg={6}>
-            <StatCard
-              accent="cyan" isDark={isDark}
-              label="หัวข้อที่ทำได้ดี (≥80%)" suffix={`/ ${itemCount}`}
-              value={goodCount}
-              icon={<CheckCircleOutlined />}
-              footer={<Progress percent={Math.round((goodCount / itemCount) * 100)} strokeColor={{ from: '#06b6d4', to: '#3b82f6' }} showInfo={false} />}
-            />
-          </Col>
-          <Col xs={24} sm={12} lg={6}>
-            <StatCard
-              accent="rose" isDark={isDark}
-              label={<span>หัวข้อต้องปรับปรุง (&lt;40%)</span>} suffix={`/ ${itemCount}`}
-              value={riskCount}
-              icon={<WarningOutlined />}
-              footer={<Progress percent={Math.round((riskCount / itemCount) * 100)} strokeColor={{ from: '#f43f5e', to: '#fb7185' }} showInfo={false} />}
-            />
-          </Col>
-        </Row>
+        {groups.length === 0 && (
+          <div className={`${s.rows} ${s.empty}`}>ไม่มีหัวข้อที่ตรงกับตัวกรองนี้ ลองเลือก “ทั้งหมด” หรือล้างคำค้นหา</div>
+        )}
 
-        {/* Charts Row */}
-        <Row gutter={[16, 16]} className="mb-4">
-          <Col xs={24} lg={8}>
-            <Card variant="borderless" style={{ borderRadius: 12 }}>
-              <Title level={5} style={{ margin: 0, color: '#a855f7' }}>ภาพรวม Smart Hospital</Title>
-              <Text type="secondary" className="text-xs">คะแนนรวมจาก 4 ด้าน</Text>
-              <EChart option={gaugeOption} height={300} />
-            </Card>
-          </Col>
-          <Col xs={24} lg={16}>
-            <Card variant="borderless" style={{ borderRadius: 12 }}>
-              <Title level={5} style={{ margin: 0, color: '#a855f7' }}>คะแนนแต่ละด้าน (ร้อยละ)</Title>
-              <Text type="secondary" className="text-xs">เปรียบเทียบความก้าวหน้าในแต่ละด้าน เทียบเป้าหมาย 80%</Text>
-              <EChart option={dimBarOption} height={300} />
-            </Card>
-          </Col>
-        </Row>
-
-        {/* Mandatory Analysis Row */}
-        <Title level={4} style={{ color: '#22c55e', marginTop: 16 }}>
-          คะแนนจำเป็น (Mandatory) — จุดที่ต้องพัฒนา
-        </Title>
-        <Text type="secondary" className="block mb-3">
-          วิเคราะห์ส่วนที่ขาดจากเกณฑ์คะแนนจำเป็น เพื่อระบุหัวข้อที่ควรเร่งพัฒนา
-        </Text>
-        <Row gutter={[16, 16]} className="mb-4">
-          <Col xs={24} lg={10}>
-            <Card variant="borderless" style={{ borderRadius: 12, borderLeft: '4px solid #22c55e' }}>
-              <Title level={5} style={{ margin: 0, color: '#22c55e' }}>คะแนนจำเป็น vs ส่วนที่ขาด — รายด้าน</Title>
-              <Text type="secondary" className="text-xs">เขียวคือคะแนนจำเป็นที่ทำได้แล้ว · แดงคือส่วนที่ขาด</Text>
-              <EChart option={reqStackOption} height={340} />
-            </Card>
-          </Col>
-          <Col xs={24} lg={14}>
-            <Card variant="borderless" style={{ borderRadius: 12, borderLeft: '4px solid #ef4444' }}>
-              <Title level={5} style={{ margin: 0, color: '#ef4444' }}>
-                Top 10 หัวข้อที่ขาดคะแนนจำเป็นมากที่สุด
-              </Title>
-              <Text type="secondary" className="text-xs">เรียงตามจำนวนคะแนนจำเป็นที่ยังขาด — ใช้เป็นรายการ priority พัฒนา</Text>
-              {reqGapItems.length === 0 ? (
-                <div className="py-12 text-center">
-                  <Text type="success" strong>🎉 ครบตามเกณฑ์คะแนนจำเป็นทุกข้อแล้ว</Text>
-                </div>
-              ) : (
-                <EChart option={reqGapOption} height={Math.max(280, reqGapItems.length * 32 + 30)} />
-              )}
-            </Card>
-          </Col>
-        </Row>
-
-        <Row gutter={[16, 16]} className="mb-4">
-          <Col xs={24} lg={12}>
-            <Card variant="borderless" style={{ borderRadius: 12 }}>
-              <Title level={5} style={{ margin: 0, color: '#a855f7' }}>Radar — เปรียบเทียบ 4 ด้าน</Title>
-              <Text type="secondary" className="text-xs">คะแนนที่ได้ vs คะแนนจำเป็น (Mandatory)</Text>
-              <EChart option={radarOption} height={360} />
-            </Card>
-          </Col>
-          <Col xs={24} lg={12}>
-            <Card variant="borderless" style={{ borderRadius: 12 }}>
-              <Title level={5} style={{ margin: 0, color: '#a855f7' }}>สรุปคะแนนแต่ละด้าน</Title>
-              <Divider style={{ margin: '12px 0' }} />
-              <Space orientation="vertical" style={{ width: '100%' }} size="middle">
-                {dims.map((d, i) => {
-                  const t = totals[i]
-                  const tag = statusTag(t.pct)
-                  return (
-                    <div key={d.key}>
-                      <div className="flex items-center justify-between mb-1">
-                        <Space>
-                          <Tag color={d.color} style={{ borderColor: d.color, color: '#fff', background: d.color + 'cc' }}>ด้าน {d.no}</Tag>
-                          <Text strong style={{ color: 'var(--app-text)' }}>{d.short}</Text>
-                          <Tag color={tag.color}>{tag.label}</Tag>
-                        </Space>
-                        <Text strong style={{ color: statusColor(t.pct) }}>{t.pct}%</Text>
-                      </div>
-                      <Progress
-                        percent={t.pct}
-                        strokeColor={{ '0%': d.color, '100%': d.color + 'aa' }}
-                        showInfo={false}
-                      />
-                      <Text type="secondary" className="text-xs">
-                        {t.earned} / {t.max} คะแนน · จำเป็น {t.reqEarned}/{t.reqMax}
-                      </Text>
-                    </div>
-                  )
-                })}
-              </Space>
-            </Card>
-          </Col>
-        </Row>
-
-        {/* Per-Dimension Detail Charts */}
-        <Title level={4} style={{ color: '#a855f7', marginTop: 24 }}>รายละเอียดแต่ละด้าน</Title>
-        <Row gutter={[16, 16]}>
-          {dims.map((d, i) => {
-            const t = totals[i]
-            return (
-              <Col xs={24} lg={12} key={d.key}>
-                <Card
-                  variant="borderless"
-                  style={{ borderRadius: 12, borderTop: `3px solid ${d.color}` }}
-                  title={
-                    <div className="flex items-center justify-between">
-                      <Space>
-                        <Tag color={d.color} style={{ borderColor: d.color, color: '#fff', background: d.color + 'cc' }}>ด้าน {d.no}</Tag>
-                        <Text strong style={{ color: 'var(--app-text)' }}>{d.short}</Text>
-                      </Space>
-                      <Text strong style={{ color: statusColor(t.pct) }}>{t.pct}%</Text>
-                    </div>
-                  }
-                >
-                  <Text type="secondary" className="text-xs">{d.name}</Text>
-                  <EChart option={dimItemOption(d)} height={Math.max(220, d.items.length * 30 + 40)} />
-                </Card>
-              </Col>
-            )
-          })}
-        </Row>
-      </div>
+        {groups.map(({ d, t, items }) => (
+          <section key={d.key} className={s.group} style={{ ['--sec-color' as string]: d.color }} aria-labelledby={`sh-dim-${d.key}`}>
+            <div className={s.groupHead}>
+              <span className={s.groupNo}>ด้าน {d.no}</span>
+              <h2 id={`sh-dim-${d.key}`} className={s.groupTitle}>{d.name.replace(/^แบบประเมิน/, '')}</h2>
+              <span className={s.groupMeta}>
+                {num(t.earned)}/{num(t.max)} คะแนน จำเป็น {t.reqPct}% <b>{t.pct}%</b>
+              </span>
+            </div>
+            <div className={s.rows}>
+              {items.map(it => <ItemRow key={it.key} it={it} />)}
+            </div>
+          </section>
+        ))}
+      </main>
     </div>
   )
 }
 
 export default function SmartHospitalDashboardPage() {
   const { mode } = useThemeMode()
-  const isDark = mode === 'dark'
   return (
-    <ConfigProvider theme={{ algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { colorPrimary: '#6B21A8', borderRadius: 8 } }}>
-      <PageContent />
+    <ConfigProvider theme={{ algorithm: mode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm, ...boardTheme(mode === 'dark') }}>
+      <App>
+        <PageContent />
+      </App>
     </ConfigProvider>
   )
 }
