@@ -3,23 +3,27 @@ import { withBase } from '@/app/lib/basePath'
 import React, { useState, useEffect, useMemo } from 'react'
 import dynamic from 'next/dynamic'
 import {
-  ConfigProvider, App, theme, Form, Input, Select, Button, Upload, Table, Tag, Tabs,
-  Typography, Row, Col, Card, Tooltip, Badge, InputNumber,
-  Radio, Modal, Space, Avatar, Descriptions, Timeline, Spin, DatePicker, Image as AntImage,
+  ConfigProvider, App, Form, Input, Select, Button, Upload, Table, Tabs,
+  Typography, Tooltip, InputNumber,
+  Radio, Modal, Space, Descriptions, Timeline, Spin, DatePicker, Image as AntImage,
 } from 'antd'
+import dayjs, { type Dayjs } from 'dayjs'
 import Breadcrumb from '@/app/components/AppBreadcrumb'
 import {
-  DesktopOutlined, ToolOutlined, PaperClipOutlined, PlusOutlined,
+  DesktopOutlined, ToolOutlined, PlusOutlined,
   ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined,
-  UploadOutlined, HomeOutlined, SearchOutlined, QrcodeOutlined,
-  UserOutlined, EnvironmentOutlined, AppstoreOutlined, ShoppingCartOutlined, SwapOutlined,
-  FileTextOutlined, WarningOutlined, EyeOutlined, InfoCircleOutlined, PrinterOutlined,
+  UploadOutlined, HomeOutlined, SearchOutlined,
+  AppstoreOutlined, ShoppingCartOutlined, SwapOutlined, SendOutlined,
+  EyeOutlined, PrinterOutlined, UnorderedListOutlined,
 } from '@ant-design/icons'
 import { FaMicrochip, FaPrint, FaLaptop, FaDesktop, FaNetworkWired } from 'react-icons/fa'
 import Swal from 'sweetalert2'
 import Cookies from 'js-cookie'
 import Navbar from '@/app/components/Navbar'
-import { useThemeMode } from '@/app/components/ThemeProvider'
+import { AppThemeProvider, useThemeMode } from '@/app/components/ThemeProvider'
+import { Pill, categoryTone, priorityTone, useTone, type ToneName } from '@/app/components/repairTone'
+import b from '@/app/components/board/board.module.css'
+import s from './repair.module.css'
 import RepairKanbanView from '@/app/components/RepairKanbanView'
 import type { RepairSlipData } from '@/app/components/RepairSlipPDF'
 
@@ -36,7 +40,7 @@ const RepairSlipPDFViewer = dynamic(
   }
 )
 
-const { Title, Text } = Typography
+const { Text } = Typography
 const { TextArea } = Input
 
 interface RepairRequest {
@@ -133,8 +137,6 @@ interface RepairRequestImage {
 }
 
 
-const PROBLEM_CATEGORY_COLORS = ['#f87171', '#60a5fa', '#34d399', '#fbbf24', 'var(--app-text-2)']
-
 interface PriorityLevel {
   it_priority_level_id: number
   name: string
@@ -144,16 +146,33 @@ interface PriorityLevel {
 }
 
 
-const statusConfig: Record<number, { color: string; label: string; icon: React.ReactNode }> = {
-  1: { color: 'warning',    label: 'รอดำเนินการ',        icon: <ClockCircleOutlined /> },
-  2: { color: 'processing', label: 'กำลังซ่อม',          icon: <ToolOutlined /> },
-  3: { color: 'orange',     label: 'รออะไหล่ / ออก PR',  icon: <ShoppingCartOutlined /> },
-  4: { color: 'pink',       label: 'แนะนำซื้อทดแทน',     icon: <SwapOutlined /> },
-  5: { color: 'success',    label: 'ซ่อมเสร็จแล้ว',      icon: <CheckCircleOutlined /> },
-  6: { color: 'error',      label: 'ยกเลิก',              icon: <CloseCircleOutlined /> },
+// ตาราง it_process_statuses (ชุดเดียวกับหน้าจัดการงานซ่อมและบอร์ด Kanban)
+const statusConfig: Record<number, { tone: ToneName; label: string; icon: React.ReactNode }> = {
+  1:  { tone: 'amber',  label: 'รอดำเนินการ',            icon: <ClockCircleOutlined /> },
+  2:  { tone: 'cyan',   label: 'กำลังซ่อม',              icon: <ToolOutlined /> },
+  3:  { tone: 'orange', label: 'เตรียมเอกสาร / ออก PR',  icon: <ShoppingCartOutlined /> },
+  4:  { tone: 'pink',   label: 'แนะนำซื้อทดแทน',         icon: <SwapOutlined /> },
+  5:  { tone: 'green',  label: 'ซ่อมเสร็จแล้ว',          icon: <CheckCircleOutlined /> },
+  6:  { tone: 'violet', label: 'รออนุมัติหัวหน้า IT',    icon: <ClockCircleOutlined /> },
+  7:  { tone: 'teal',   label: 'พัสดุดำเนินการ PO',      icon: <ShoppingCartOutlined /> },
+  8:  { tone: 'blue',   label: 'รอรับของ / อะไหล่',      icon: <ShoppingCartOutlined /> },
+  9:  { tone: 'violet', label: 'รออนุมัติหัวหน้าภารกิจ', icon: <ClockCircleOutlined /> },
+  10: { tone: 'red',    label: 'ปฏิเสธ',                 icon: <CloseCircleOutlined /> },
+  11: { tone: 'pink',   label: 'อนุมัติซื้อทดแทน',       icon: <SwapOutlined /> },
 }
-
-
+const StatusPill = ({ r }: { r: RepairRequest }) => {
+  const c = statusConfig[r.process_status_id]
+  return <Pill tone={c?.tone ?? 'slate'} icon={c?.icon}>{c?.label ?? r.process_status_name}</Pill>
+}
+// การ์ดสรุปด้านบน — กดเพื่อดูรายการในกลุ่มนั้น
+const SUMMARY: { label: string; ids: number[] }[] = [
+  { label: 'รอดำเนินการ', ids: [1] },
+  { label: 'กำลังซ่อม', ids: [2] },
+  { label: 'รออนุมัติ / จัดซื้อ', ids: [3, 4, 6, 7, 8, 9, 11] },
+  { label: 'ซ่อมเสร็จแล้ว', ids: [5] },
+]
+const PRIMARY = '#006a5a'
+const repairNo = (id?: number) => `IT-${String(id ?? '').padStart(4, '0')}`
 
 const PageContent = () => {
   const [form] = Form.useForm()
@@ -172,11 +191,12 @@ const PageContent = () => {
   const [equipmentTypes, setEquipmentTypes] = useState<EquipmentType[]>([])
   const [processStatuses, setProcessStatuses] = useState<ProcessStatus[]>([])
   const [filterStatusIds, setFilterStatusIds] = useState<number[]>([])
-  const [filterDateRange, setFilterDateRange] = useState<[string, string] | null>(null)
+  const [filterDateRange, setFilterDateRange] = useState<[Dayjs, Dayjs] | null>(null)
   const [searchText, setSearchText] = useState('')
   const [detailImages, setDetailImages] = useState<RepairRequestImage[]>([])
   const [detailImagesLoading, setDetailImagesLoading] = useState(false)
   const { message } = App.useApp()
+  const tone = useTone()
 
   useEffect(() => {
     fetch('/api/v1/it/priority-levels')
@@ -197,41 +217,19 @@ const PageContent = () => {
       .catch(() => {})
   }, [])
 
-  const getPriorityColorByName = (name: string) => {
-    const map: Record<string, { color: string; borderColor: string }> = {
-      'ด่วนมาก': { color: 'error',      borderColor: '#ef4444' },
-      'ด่วน':    { color: 'warning',    borderColor: '#f97316' },
-      'ปานกลาง': { color: 'processing', borderColor: '#3b82f6' },
-      'ปกติ':    { color: 'default',    borderColor: 'var(--app-text-3)' },
-    }
-    return map[name] ?? { color: 'default', borderColor: 'var(--app-text-3)' }
-  }
-
-  const getProblemCategoryColor = (name: string) => {
-    const idx = problemCategories.findIndex(c => c.name === name)
-    return PROBLEM_CATEGORY_COLORS[Math.max(0, Math.min(idx, PROBLEM_CATEGORY_COLORS.length - 1))]
-  }
-
-  // Used in form radio buttons (id-based lookup from loaded lists)
-  const getPriorityConfig = (id: number) => {
-    const level = priorityLevels.find(p => p.it_priority_level_id === id)
-    const idx = Math.min((level?.display_order ?? 1) - 1, 3)
-    const colors = ['default', 'processing', 'warning', 'error']
-    return { label: level?.name ?? String(id), sla: level?.description ?? '', color: colors[idx] }
-  }
-
-  const getProblemCategoryConfig = (id: number) => {
-    const cat = problemCategories.find(c => c.it_problem_category_id === id)
-    const idx = Math.min((cat?.it_problem_category_id ?? 1) - 1, PROBLEM_CATEGORY_COLORS.length - 1)
-    return { label: cat?.name ?? String(id), desc: cat?.description ?? '', color: PROBLEM_CATEGORY_COLORS[idx] }
-  }
-
   // วันที่แบบ พ.ศ. (DD/MM/พ.ศ.) สำหรับใบพิมพ์
   const fmtThaiDate = (iso?: string | null): string | undefined => {
     if (!iso) return undefined
     const d = new Date(iso)
     if (isNaN(d.getTime())) return undefined
     return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear() + 543}`
+  }
+
+  const fmtThaiDateTime = (iso?: string | null): string | undefined => {
+    const day = fmtThaiDate(iso)
+    if (!day || !iso) return undefined
+    const t = new Date(iso)
+    return `${day} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')} น.`
   }
 
   const toSlipData = (r: RepairRequest, pr?: { prNumber?: string; prNote?: string } | null): RepairSlipData => ({
@@ -318,10 +316,10 @@ const PageContent = () => {
     let list = requests
     // สถานะ
     if (filterStatusIds.length > 0) list = list.filter(r => filterStatusIds.includes(r.process_status_id))
-    // ช่วงวันที่ (ตามวันที่แจ้ง created_at)
+    // ช่วงวันเวลาที่แจ้ง (created_at) — รวมนาทีสุดท้ายทั้งนาที
     if (filterDateRange) {
-      const start = new Date(`${filterDateRange[0]}T00:00:00`).getTime()
-      const end   = new Date(`${filterDateRange[1]}T23:59:59.999`).getTime()
+      const start = filterDateRange[0].startOf('minute').valueOf()
+      const end   = filterDateRange[1].endOf('minute').valueOf()
       list = list.filter(r => { const t = new Date(r.created_at).getTime(); return t >= start && t <= end })
     }
     // เลขที่ / เลขครุภัณฑ์ — รองรับ "IT-0032", "0032", "32"
@@ -379,7 +377,7 @@ const PageContent = () => {
         confirmButtonText: 'ตกลง',
         background: 'var(--app-surface)',
         color: 'var(--app-text)',
-        confirmButtonColor: '#6d28d9',
+        confirmButtonColor: PRIMARY,
       })
       return
     }
@@ -393,15 +391,15 @@ const PageContent = () => {
       cancelButtonText: 'ยกเลิก',
       background: 'var(--app-surface)',
       color: 'var(--app-text)',
-      confirmButtonColor: '#6d28d9',
-      cancelButtonColor: 'var(--app-text-3)',
+      confirmButtonColor: PRIMARY,
+      cancelButtonColor: '#475569',
     })
     if (!isConfirmed) return
 
     // ดึง user_id จาก cookie
     const userId = (() => { try { return JSON.parse(Cookies.get('user_data') ?? '')?.id ?? null } catch { return null } })()
     if (!userId) {
-      Swal.fire({ title: 'ไม่พบข้อมูลผู้ใช้', text: 'กรุณาเข้าสู่ระบบใหม่', icon: 'error', background: 'var(--app-surface)', color: 'var(--app-text)', confirmButtonColor: '#6d28d9' })
+      Swal.fire({ title: 'ไม่พบข้อมูลผู้ใช้', text: 'กรุณาเข้าสู่ระบบใหม่', icon: 'error', background: 'var(--app-surface)', color: 'var(--app-text)', confirmButtonColor: PRIMARY })
       return
     }
 
@@ -414,12 +412,12 @@ const PageContent = () => {
         const uploadRes = await fetch('/api/v1/it/maintenance/upload', { method: 'POST', body: uploadData })
         const uploadJson = await uploadRes.json()
         if (!uploadJson.success) {
-          Swal.fire({ title: 'อัปโหลดรูปไม่สำเร็จ', text: uploadJson.message ?? 'เกิดข้อผิดพลาด', icon: 'error', background: 'var(--app-surface)', color: 'var(--app-text)', confirmButtonColor: '#6d28d9' })
+          Swal.fire({ title: 'อัปโหลดรูปไม่สำเร็จ', text: uploadJson.message ?? 'เกิดข้อผิดพลาด', icon: 'error', background: 'var(--app-surface)', color: 'var(--app-text)', confirmButtonColor: PRIMARY })
           return
         }
         // files saved to public/it/maintenance/ with UUID names
       } catch {
-        Swal.fire({ title: 'เกิดข้อผิดพลาด', text: 'ไม่สามารถอัปโหลดรูปได้', icon: 'error', background: 'var(--app-surface)', color: 'var(--app-text)', confirmButtonColor: '#6d28d9' })
+        Swal.fire({ title: 'เกิดข้อผิดพลาด', text: 'ไม่สามารถอัปโหลดรูปได้', icon: 'error', background: 'var(--app-surface)', color: 'var(--app-text)', confirmButtonColor: PRIMARY })
         return
       }
     }
@@ -445,12 +443,12 @@ const PageContent = () => {
       const res = await fetch('/api/v1/it/repair-requests', { method: 'POST', body: formData })
       const json = await res.json()
       if (!json.success) {
-        Swal.fire({ title: 'บันทึกไม่สำเร็จ', text: json.message ?? 'เกิดข้อผิดพลาด', icon: 'error', background: 'var(--app-surface)', color: 'var(--app-text)', confirmButtonColor: '#6d28d9' })
+        Swal.fire({ title: 'บันทึกไม่สำเร็จ', text: json.message ?? 'เกิดข้อผิดพลาด', icon: 'error', background: 'var(--app-surface)', color: 'var(--app-text)', confirmButtonColor: PRIMARY })
         return
       }
       repairId = json.data?.it_repair_request_id ?? null
     } catch {
-      Swal.fire({ title: 'เกิดข้อผิดพลาด', text: 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้', icon: 'error', background: 'var(--app-surface)', color: 'var(--app-text)', confirmButtonColor: '#6d28d9' })
+      Swal.fire({ title: 'เกิดข้อผิดพลาด', text: 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้', icon: 'error', background: 'var(--app-surface)', color: 'var(--app-text)', confirmButtonColor: PRIMARY })
       return
     }
 
@@ -466,463 +464,299 @@ const PageContent = () => {
       confirmButtonText: 'ตกลง',
       background: 'var(--app-surface)',
       color: 'var(--app-text)',
-      confirmButtonColor: '#6d28d9',
+      confirmButtonColor: PRIMARY,
     })
   }
 
-  const pending = requests.filter((r) => r.process_status_id === 1).length
+  const showGroup = (ids: number[]) => {
+    const same = ids.length === filterStatusIds.length && ids.every(x => filterStatusIds.includes(x))
+    setFilterStatusIds(same && activeTab === 'status' ? [] : ids)
+    setActiveTab('status')
+  }
 
   const columns = [
     {
-      title: 'เลขที่',
-      dataIndex: 'it_repair_request_id',
-      key: 'it_repair_request_id',
-      width: 110,
-      render: (v: number) => <Text style={{ color: '#a78bfa', fontWeight: 600 }}>IT-{String(v).padStart(4, '0')}</Text>,
-    },
-    {
-      title: 'วันที่แจ้ง',
-      dataIndex: 'created_at',
-      key: 'created_at',
-      width: 110,
-      render: (v: string) => new Date(v).toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' }),
-    },
-    {
-      title: 'ผู้แจ้ง',
-      key: 'requester',
-      width: 180,
-      render: (_: unknown, r: RepairRequest) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Avatar size={30} icon={<UserOutlined />} style={{ background: '#4c1d95', flexShrink: 0 }} />
-          <div>
-            <div style={{ fontWeight: 500, fontSize: 13 }}>{r.created_by_name}</div>
-            <Text style={{ fontSize: 11, color: 'var(--app-text-2)' }}>{r.major_name}</Text>
-          </div>
-        </div>
+      title: 'เลขที่ / วันที่แจ้ง', dataIndex: 'it_repair_request_id', key: 'it_repair_request_id', width: 150,
+      render: (v: number, r: RepairRequest) => (
+        <>
+          <div className={s.no}>{repairNo(v)}</div>
+          <div className={s.sub}>{fmtThaiDateTime(r.created_at)}</div>
+        </>
       ),
     },
     {
-      title: 'อุปกรณ์',
-      key: 'device',
-      width: 190,
+      title: 'อุปกรณ์และอาการ', key: 'device',
       render: (_: unknown, r: RepairRequest) => (
-        <div>
-          <Tag color="purple" style={{ marginBottom: 2 }}>{r.equipment_type_name}</Tag>
-          <div style={{ fontSize: 12, color: 'var(--app-text)', marginTop: 2 }}>{r.brand || '-'}</div>
-          {r.equipment_number && <Text style={{ fontSize: 11, color: 'var(--app-text-3)', fontFamily: 'monospace' }}>{r.equipment_number}</Text>}
-        </div>
+        <>
+          <div className={s.strong}>{r.equipment_type_name}{r.brand ? ` · ${r.brand}` : ''}</div>
+          <Tooltip title={r.problem_description.length > 90 ? r.problem_description : undefined}>
+            <div className={s.symptom}>{r.problem_description}</div>
+          </Tooltip>
+          <div className={s.sub}>{[r.equipment_number && `ครุภัณฑ์ ${r.equipment_number}`, r.location].filter(Boolean).join(' · ')}</div>
+        </>
       ),
     },
     {
-      title: 'หมวดหมู่',
-      dataIndex: 'problem_category_name',
-      key: 'problem_category_name',
-      width: 130,
-      render: (v: string) => {
-        const color = getProblemCategoryColor(v)
-        return <Tag color="default" style={{ color, borderColor: color + '55' }}>{v}</Tag>
-      },
-    },
-    {
-      title: 'อาการ',
-      dataIndex: 'problem_description',
-      key: 'problem_description',
-      render: (v: string) => (
-        <Tooltip title={v}>
-          <Text style={{ color: 'var(--app-text)', fontSize: 13 }}>
-            {v.length > 45 ? v.slice(0, 45) + '…' : v}
-          </Text>
-        </Tooltip>
+      title: 'ผู้แจ้ง', key: 'requester', width: 200,
+      render: (_: unknown, r: RepairRequest) => (
+        <>
+          <div className={s.strong}>{r.created_by_name}</div>
+          <div className={s.sub}>{r.submajor_name || r.major_name}</div>
+        </>
       ),
     },
     {
-      title: 'ความเร่งด่วน',
-      dataIndex: 'priority_name',
-      key: 'priority_name',
-      width: 110,
-      render: (v: string) => <Tag color={getPriorityColorByName(v).color}>{v}</Tag>,
+      title: 'หมวดหมู่', dataIndex: 'problem_category_name', key: 'problem_category_name', width: 180,
+      render: (v: string) => <Pill tone={categoryTone(v)}>{v}</Pill>,
     },
     {
-      title: 'สถานะ',
-      dataIndex: 'process_status_id',
-      key: 'process_status_id',
-      width: 160,
-      render: (v: number, r: RepairRequest) => {
-        const cfg = statusConfig[v] ?? { color: 'default', label: r.process_status_name || String(v), icon: null }
-        return <Tag color={cfg.color} icon={cfg.icon}>{cfg.label}</Tag>
-      },
+      title: 'ความเร่งด่วน', dataIndex: 'priority_name', key: 'priority_name', width: 125,
+      render: (v: string) => <Pill tone={priorityTone(v)}>{v}</Pill>,
     },
     {
-      title: '',
-      key: 'action',
-      width: 90,
+      title: 'สถานะ', dataIndex: 'process_status_id', key: 'process_status_id', width: 215,
+      render: (_: number, r: RepairRequest) => (
+        <>
+          <StatusPill r={r} />
+          {r.assigned_to_name && <div className={s.sub} style={{ marginTop: 4 }}>ช่าง {r.assigned_to_name}</div>}
+        </>
+      ),
+    },
+    {
+      title: '', key: 'action', width: 100,
       render: (_: unknown, r: RepairRequest) => (
-        <Space size={2}>
-          <Button
-            type="text"
-            icon={<EyeOutlined />}
-            size="small"
-            style={{ color: '#a78bfa' }}
-            onClick={(e) => { e.stopPropagation(); setDetailModal(r) }}
-          />
-          <Button
-            type="text"
-            icon={<PrinterOutlined />}
-            size="small"
-            style={{ color: '#6ee7b7' }}
-            onClick={(e) => { e.stopPropagation(); setPrintSlip(r) }}
-          />
+        <Space size={4}>
+          <Tooltip title="ดูรายละเอียด">
+            <Button icon={<EyeOutlined />} aria-label={`ดูรายละเอียด ${repairNo(r.it_repair_request_id)}`} onClick={e => { e.stopPropagation(); setDetailModal(r) }} />
+          </Tooltip>
+          <Tooltip title="พิมพ์ใบส่งซ่อม">
+            <Button icon={<PrinterOutlined />} aria-label={`พิมพ์ใบส่งซ่อม ${repairNo(r.it_repair_request_id)}`} onClick={e => { e.stopPropagation(); setPrintSlip(r) }} />
+          </Tooltip>
         </Space>
       ),
     },
   ]
 
+  // ตัวกรองใช้ร่วมกันทั้งแท็บรายการและ Kanban
+  const now = dayjs()
+  const filterBar = (
+    <div className={s.filters}>
+      <Input
+        allowClear prefix={<SearchOutlined />} placeholder="เลขที่ เช่น IT-0032 หรือเลขครุภัณฑ์" aria-label="ค้นหางานซ่อม"
+        value={searchText} onChange={e => setSearchText(e.target.value)}
+      />
+      <Select
+        mode="multiple" allowClear placeholder="ทุกสถานะ" aria-label="กรองตามสถานะ" maxTagCount="responsive"
+        value={filterStatusIds} onChange={v => setFilterStatusIds(v ?? [])}
+        options={processStatuses.map(x => ({ value: x.id, label: statusConfig[x.id]?.label ?? x.it_process_status_name }))}
+      />
+      <DatePicker.RangePicker
+        allowClear format="DD/MM/YYYY HH:mm" placeholder={['แจ้งตั้งแต่ วันที่ เวลา', 'ถึง วันที่ เวลา']}
+        showTime={{ format: 'HH:mm', defaultOpenValue: [now.startOf('day'), now.endOf('day')] }}
+        classNames={{ popup: { root: s.picker } }}
+        value={filterDateRange} onChange={v => setFilterDateRange(v?.[0] && v?.[1] ? [v[0], v[1]] : null)}
+        presets={[
+          { label: 'วันนี้', value: [now.startOf('day'), now.endOf('day')] },
+          { label: '24 ชั่วโมงล่าสุด', value: [now.subtract(24, 'hour'), now] },
+          { label: '7 วันล่าสุด', value: [now.subtract(6, 'day').startOf('day'), now.endOf('day')] },
+          { label: 'เดือนนี้', value: [now.startOf('month'), now.endOf('day')] },
+        ]}
+      />
+      <span className={s.found}>พบ {filteredRequests.length} งาน</span>
+    </div>
+  )
+
+  const d = detailModal
+  const timeline = d ? [
+    { color: 'green', content: <>แจ้งซ่อมโดย {d.created_by_name} · {fmtThaiDateTime(d.created_at)}</> },
+    ...(d.assigned_to_name ? [{ color: 'green', content: <>ช่างผู้รับงาน {d.assigned_to_name}</> }] : []),
+    ...(d.assessment_name ? [{ color: 'green', content: <>ผลประเมินของช่าง: {d.assessment_name}</> }] : []),
+    ...(d.header_approve === 1 || d.header_approve === 2 ? [{ color: d.header_approve === 1 ? 'green' : 'red', content: <>หัวหน้า IT {d.header_approve === 1 ? 'อนุมัติ' : 'ไม่อนุมัติ'} · {fmtThaiDate(d.header_approve_date) ?? '-'}</> }] : []),
+    ...(d.mission_approve === 1 || d.mission_approve === 2 ? [{ color: d.mission_approve === 1 ? 'green' : 'red', content: <>หัวหน้าภารกิจ {d.mission_approve === 1 ? 'อนุมัติ' : 'ไม่อนุมัติ'} · {fmtThaiDate(d.mission_approve_date) ?? '-'}</> }] : []),
+    { color: d.process_status_id === 5 ? 'green' : d.process_status_id === 10 ? 'red' : 'blue', content: <b>สถานะปัจจุบัน: {statusConfig[d.process_status_id]?.label ?? d.process_status_name}</b> },
+  ] : []
+
+  const TABS = [
+    { key: 'form', icon: <PlusOutlined />, label: 'แจ้งซ่อม' },
+    { key: 'status', icon: <UnorderedListOutlined />, label: 'รายการซ่อม', count: requests.length },
+    { key: 'kanban', icon: <AppstoreOutlined />, label: 'บอร์ด Kanban' },
+  ]
+
   return (
     <div className="min-h-screen w-full bg-app-bg text-app-text">
       <Navbar />
-      <div className="p-6 md:p-8">
+      <main className="p-6 md:p-8" style={{ maxWidth: 1500, margin: '0 auto' }}>
         <Breadcrumb
-          style={{ marginBottom: 16 }}
+          className="mb-6"
           items={[
-            { href: '/home', title: <HomeOutlined style={{ color: 'var(--app-text-2)' }} /> },
-            { title: <span style={{ color: 'var(--app-text-2)' }}>งานคอมพิวเตอร์และเทคโนโลยีสารสนเทศ</span> },
-            { title: <span style={{ color: '#a78bfa' }}>แจ้งซ่อมคอมพิวเตอร์</span> },
+            { href: '/home', title: <><HomeOutlined /> หน้าหลัก</> },
+            { title: 'งานคอมพิวเตอร์และเทคโนโลยีสารสนเทศ' },
+            { title: 'แจ้งซ่อมคอมพิวเตอร์' },
           ]}
         />
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-          <DesktopOutlined style={{ fontSize: 28, color: '#a78bfa' }} />
+        <section className={b.hero} aria-labelledby="repair-title">
           <div>
-            <Title level={3} style={{ margin: 0, color: 'var(--app-text)' }}>แจ้งซ่อมคอมพิวเตอร์และอุปกรณ์ IT</Title>
-            <Text style={{ color: 'var(--app-text-3)', fontSize: 13 }}>งานคอมพิวเตอร์และเทคโนโลยีสารสนเทศ โรงพยาบาล</Text>
+            <h1 id="repair-title" className={s.title}><DesktopOutlined /> แจ้งซ่อมคอมพิวเตอร์และอุปกรณ์ IT</h1>
+            <p className={b.heroLead}>แจ้งปัญหาคอมพิวเตอร์ เครื่องพิมพ์ อินเทอร์เน็ต และโปรแกรม แล้วติดตามงานซ่อมได้ที่หน้านี้</p>
+            <Button size="large" icon={<PlusOutlined />} className={s.cta} onClick={() => setActiveTab('form')}>แจ้งซ่อมใหม่</Button>
           </div>
+          <div className={s.tiles}>
+            {SUMMARY.map(x => {
+              const on = activeTab === 'status' && filterStatusIds.length === x.ids.length && x.ids.every(i => filterStatusIds.includes(i))
+              return (
+                <button key={x.label} type="button" className={`${s.tile} ${on ? s.tileOn : ''}`} aria-pressed={on} onClick={() => showGroup(x.ids)}>
+                  <b>{requests.filter(r => x.ids.includes(r.process_status_id)).length}</b><span>{x.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+
+        <div className={s.tabs} role="group" aria-label="มุมมอง">
+          {TABS.map(t => (
+            <button key={t.key} type="button" className={`${s.tab} ${activeTab === t.key ? s.tabOn : ''}`} aria-pressed={activeTab === t.key} onClick={() => setActiveTab(t.key)}>
+              {t.icon}{t.label}{t.count != null && <span className={s.tabCount}>{t.count}</span>}
+            </button>
+          ))}
         </div>
 
-
-
+        {/* ใช้ Tabs เฉพาะตัวเนื้อหา — สลับแท็บแล้วข้อมูลที่กรอกค้างในฟอร์มไม่หาย */}
         <Tabs
-          activeKey={activeTab}
-          onChange={setActiveTab}
-          type="card"
-          style={{ color: 'var(--app-text)' }}
+          activeKey={activeTab} renderTabBar={() => <></>}
           items={[
             {
-              key: 'form',
-              label: (
-                <span style={{ fontWeight: 500 }}>
-                  <PlusOutlined style={{ marginRight: 6 }} />แจ้งซ่อม
-                </span>
-              ),
+              key: 'form', label: 'แจ้งซ่อม',
               children: (
-                <Card style={{ background: 'var(--app-surface)', border: '1px solid var(--app-border)', borderRadius: 12, boxShadow: '0 1px 3px rgba(15,23,42,0.06), 0 4px 16px rgba(15,23,42,0.05)' }}>
-                  <Form
-                    form={form}
-                    layout="vertical"
-                    initialValues={{ urgency: 2, problemCategory: 1 }}
-                    style={{ color: 'var(--app-text)' }}
-                  >
-                    {/* ── SECTION 2: อุปกรณ์ ───────────────────────────────────────────── */}
-                    <div style={{ background: 'linear-gradient(135deg, rgba(2,132,199,0.08), rgba(2,132,199,0.02))', borderRadius: 10, padding: '16px 20px', marginBottom: 24, border: '1px solid rgba(2,132,199,0.28)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-                        <div style={{ width: 4, height: 18, background: 'linear-gradient(#0ea5e9,#0284c7)', borderRadius: 2 }} />
-                        <Text style={{ color: '#0284c7', fontWeight: 700, fontSize: 15 }}>
-                          <DesktopOutlined style={{ marginRight: 6 }} />ข้อมูลอุปกรณ์
-                        </Text>
-                      </div>
-                      <Row gutter={16}>
-                        <Col xs={24} md={5}>
-                          <Form.Item
-                            name="deviceType"
-                            label={<span style={{ color: 'var(--app-text-2)' }}>ประเภทอุปกรณ์ <span style={{ color: '#f87171' }}>*</span></span>}
-                            rules={[{ required: true, message: 'กรุณาเลือกประเภทอุปกรณ์' }]}
-                          >
-                            <Select
-                              placeholder="เลือกประเภทอุปกรณ์"
-                              allowClear
-                              options={equipmentTypes.map((et) => ({
-                                value: et.id,
-                                label: <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>{EQUIPMENT_TYPE_ICONS[et.id] ?? <ToolOutlined />}{et.name}</span>,
-                              }))}
-                            />
+                <Form
+                  form={form} layout="vertical" initialValues={{ urgency: 2, problemCategory: 1 }}
+                  requiredMark={(label, { required }) => <>{label}{required && <span style={{ color: tone('red').fg, marginLeft: 4, fontWeight: 700 }}>*</span>}</>}
+                >
+                  <section className={s.panel} aria-labelledby="sec-device">
+                    <h2 id="sec-device" className={s.secTitle}><span className={s.step}>1</span>อุปกรณ์ที่มีปัญหา</h2>
+                    <div className={s.grid}>
+                      <Form.Item label="เลขครุภัณฑ์" required extra="กดค้นหาเพื่อเติมข้อมูลอุปกรณ์ให้อัตโนมัติ">
+                        <Space.Compact style={{ width: '100%' }}>
+                          <Form.Item name="assetNo" noStyle rules={[{ required: true, message: 'กรุณาระบุเลขครุภัณฑ์' }]}>
+                            <Input placeholder="เช่น IT-67-001" />
                           </Form.Item>
-                        </Col>
-                        <Col xs={24} md={5}>
-                          <Form.Item label={<span style={{ color: 'var(--app-text-2)' }}>เลขครุภัณฑ์ <span style={{ color: '#f87171' }}>*</span></span>}>
-                            <Space.Compact style={{ width: '100%' }}>
-                              <Form.Item name="assetNo" noStyle rules={[{ required: true, message: 'กรุณาระบุเลขครุภัณฑ์' }]}>
-                                <Input placeholder="เช่น IT-67-001" style={{ fontFamily: 'monospace' }} />
-                              </Form.Item>
-                              <Button
-                                icon={<QrcodeOutlined />}
-                                onClick={() => { setAssetSearch(''); setAssetModalOpen(true) }}
-                                style={{ color: '#a78bfa', fontWeight: 600 }}
-                              >
-                                ค้นหา
-                              </Button>
-                            </Space.Compact>
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24} md={7}>
-                          <Form.Item
-                            name="assetNames"
-                            label={<span style={{ color: 'var(--app-text-2)' }}>ชื่ออุปกรณ์ <span style={{ color: '#f87171' }}>*</span></span>}
-                            rules={[{ required: true, message: 'กรุณาระบุชื่ออุปกรณ์' }]}
-                          >
-                            <Input placeholder="ชื่อครุภัณฑ์" />
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24} md={4}>
-                          <Form.Item
-                            name="assetCompany"
-                            label={<span style={{ color: 'var(--app-text-2)' }}>บริษัท</span>}
-                          >
-                            <Input placeholder="บริษัทผู้ผลิต" />
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24} md={3}>
-                          <Form.Item
-                            name="assetFy"
-                            label={<span style={{ color: 'var(--app-text-2)' }}>ปีงบ</span>}
-                          >
-                            <Input placeholder="เช่น 67" style={{ fontFamily: 'monospace' }} />
-                          </Form.Item>
-                        </Col>
-                      </Row>
-                      <Row gutter={16}>
-                        <Col xs={24} md={6}>
-                          <Form.Item
-                            name="deviceBrand"
-                            label={<span style={{ color: 'var(--app-text-2)' }}>ยี่ห้อ / รุ่น</span>}
-                          >
-                            <Input placeholder="เช่น DELL OptiPlex 7090" />
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24} md={8}>
-                          <Form.Item
-                            name="deviceLocation"
-                            label={<span style={{ color: 'var(--app-text-2)' }}><EnvironmentOutlined style={{ marginRight: 4 }} />สถานที่ติดตั้งอุปกรณ์ <span style={{ color: '#f87171' }}>*</span></span>}
-                            rules={[{ required: true, message: 'กรุณาระบุสถานที่ติดตั้ง' }]}
-                          >
-                            <Input placeholder="เช่น ห้องการเงิน ชั้น 2 อาคาร A" />
-                          </Form.Item>
-                        </Col>
-<Col xs={24} md={4}>
-                          <Form.Item
-                            name="price"
-                            label={<span style={{ color: 'var(--app-text-2)' }}>ราคา (บาท)</span>}
-                          >
-                            <InputNumber
-                              style={{ width: '100%' }}
-                              placeholder="0.00"
-                              min={0}
-                              formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                              parser={(v) => v?.replace(/,/g, '') as any}
-                            />
-                          </Form.Item>
-                        </Col>
-                      </Row>
-                    </div>
-
-                    {/* ── SECTION 3: รายละเอียดปัญหา ────────────────────────────────────── */}
-                    <div style={{ background: 'linear-gradient(135deg, rgba(5,150,105,0.08), rgba(5,150,105,0.02))', borderRadius: 10, padding: '16px 20px', marginBottom: 24, border: '1px solid rgba(5,150,105,0.28)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-                        <div style={{ width: 4, height: 18, background: 'linear-gradient(#10b981,#059669)', borderRadius: 2 }} />
-                        <Text style={{ color: '#059669', fontWeight: 700, fontSize: 15 }}>
-                          <FileTextOutlined style={{ marginRight: 6 }} />รายละเอียดปัญหา
-                        </Text>
-                      </div>
-
-                      <Row gutter={16}>
-                        <Col xs={24} md={24}>
-                          <Form.Item
-                            name="problemCategory"
-                            label={<span style={{ color: 'var(--app-text-2)' }}>หมวดหมู่ปัญหา <span style={{ color: '#f87171' }}>*</span></span>}
-                            rules={[{ required: true, message: 'กรุณาเลือกหมวดหมู่ปัญหา' }]}
-                          >
-                            <Radio.Group>
-                              <Row gutter={[8, 8]}>
-                                {problemCategories.map(cat => {
-                                  const cfg = getProblemCategoryConfig(cat.it_problem_category_id)
-                                  return (
-                                    <Col key={cat.it_problem_category_id}>
-                                      <Radio.Button value={cat.it_problem_category_id} style={{ height: 'auto', padding: '6px 14px' }}>
-                                        <div>
-                                          <div style={{ color: cfg.color, fontWeight: 600, fontSize: 13 }}>{cfg.label}</div>
-                                          <div style={{ color: 'var(--app-text-3)', fontSize: 11 }}>{cfg.desc}</div>
-                                        </div>
-                                      </Radio.Button>
-                                    </Col>
-                                  )
-                                })}
-                              </Row>
-                            </Radio.Group>
-                          </Form.Item>
-                        </Col>
-                      </Row>
-
-                      <Row gutter={16}>
-                        <Col xs={24} md={16}>
-                          <Form.Item
-                            name="symptom"
-                            label={<span style={{ color: 'var(--app-text-2)' }}>อาการที่พบ / รายละเอียดปัญหา <span style={{ color: '#f87171' }}>*</span></span>}
-                            rules={[{ required: true, message: 'กรุณาระบุอาการที่พบ' }]}
-                            extra={<span style={{ color: 'var(--app-text-3)', fontSize: 11 }}>อธิบายให้ละเอียดเพื่อให้เจ้าหน้าที่ IT ดำเนินการได้รวดเร็วขึ้น</span>}
-                          >
-                            <TextArea
-                              rows={5}
-                              placeholder={`ตัวอย่างการอธิบาย:\n• เครื่องไม่ติด / กดปุ่ม Power แล้วไม่มีสัญญาณ\n• หน้าจอดำ / มีเส้นลายพาดตลอด\n• เปิดโปรแกรม xxx ไม่ได้ / ขึ้น Error ว่า...\n• อินเทอร์เน็ตหลุด / เชื่อมต่อ Wi-Fi ไม่ได้`}
-                              showCount
-                              maxLength={500}
-                            />
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24} md={8}>
-                          <Form.Item
-                            name="urgency"
-                            label={
-                              <span style={{ color: 'var(--app-text-2)' }}>
-                                <WarningOutlined style={{ marginRight: 4 }} />ระดับความเร่งด่วน <span style={{ color: '#f87171' }}>*</span>
-                              </span>
-                            }
-                            rules={[{ required: true }]}
-                          >
-                            <Radio.Group style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                              {priorityLevels.map(level => {
-                                const cfg = getPriorityConfig(level.it_priority_level_id)
-                                return (
-                                  <Radio key={level.it_priority_level_id} value={level.it_priority_level_id}>
-                                    <div>
-                                      <Tag color={cfg.color} style={{ marginRight: 6 }}>{cfg.label}</Tag>
-                                      <Text style={{ color: 'var(--app-text-2)', fontSize: 12 }}>{cfg.sla}</Text>
-                                    </div>
-                                  </Radio>
-                                )
-                              })}
-                            </Radio.Group>
-                          </Form.Item>
-                        </Col>
-                      </Row>
-
-                      <Form.Item
-                        label={<span style={{ color: 'var(--app-text-2)' }}><PaperClipOutlined style={{ marginRight: 4 }} />ภาพถ่ายอาการ (ถ้ามี) <span style={{ color: 'var(--app-text-3)', fontSize: 11 }}>สูงสุด 3 รูป · JPG, PNG, WEBP เท่านั้น</span></span>}
-                      >
-                        <Upload
-                          listType="picture-card"
-                          fileList={imageList}
-                          accept=".jpg,.jpeg,.png,.gif,.webp"
-                          beforeUpload={(file) => {
-                            const isImage = file.type.startsWith('image/')
-                            if (!isImage) {
-                              message.error(`${file.name} ไม่ใช่ไฟล์รูปภาพ`)
-                              return Upload.LIST_IGNORE
-                            }
-                            if (imageList.length >= 3) {
-                              message.error('อัปโหลดได้สูงสุด 3 รูปเท่านั้น')
-                              return Upload.LIST_IGNORE
-                            }
-                            return false
-                          }}
-                          onChange={({ fileList }) => setImageList(fileList.slice(0, 3))}
-                          onRemove={(file) => setImageList(prev => prev.filter(f => f.uid !== file.uid))}
-                        >
-                          {imageList.length < 3 && (
-                            <div>
-                              <UploadOutlined />
-                              <div style={{ marginTop: 6, fontSize: 12 }}>อัปโหลดรูป</div>
-                            </div>
-                          )}
-                        </Upload>
+                          <Button type="primary" icon={<SearchOutlined />} onClick={() => { setAssetSearch(''); setAssetModalOpen(true) }}>ค้นหา</Button>
+                        </Space.Compact>
+                      </Form.Item>
+                      <Form.Item name="deviceType" label="ประเภทอุปกรณ์" rules={[{ required: true, message: 'กรุณาเลือกประเภทอุปกรณ์' }]}>
+                        <Select
+                          placeholder="เลือกประเภทอุปกรณ์" allowClear
+                          options={equipmentTypes.map(et => ({
+                            value: et.id,
+                            label: <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>{EQUIPMENT_TYPE_ICONS[et.id] ?? <ToolOutlined />}{et.name}</span>,
+                          }))}
+                        />
+                      </Form.Item>
+                      <Form.Item name="assetNames" label="ชื่ออุปกรณ์" rules={[{ required: true, message: 'กรุณาระบุชื่ออุปกรณ์' }]}>
+                        <Input placeholder="ชื่อครุภัณฑ์" />
+                      </Form.Item>
+                      <Form.Item name="deviceLocation" label="สถานที่ติดตั้งอุปกรณ์" rules={[{ required: true, message: 'กรุณาระบุสถานที่ติดตั้ง' }]}>
+                        <Input placeholder="เช่น ห้องการเงิน ชั้น 2 อาคาร A" />
                       </Form.Item>
                     </div>
-
-                    {/* ── Submit ──────────────────────────────────────────────────── */}
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-                      <Button onClick={() => form.resetFields()}>ล้างข้อมูล</Button>
-                      <Button
-                        type="primary"
-                        size="large"
-                        icon={<ToolOutlined />}
-                        className="transition-all duration-200 hover:-translate-y-px hover:brightness-110"
-                        style={{ minWidth: 180, background: 'linear-gradient(135deg, #7c3aed, #a855f7)', border: 'none', boxShadow: '0 4px 14px rgba(124,58,237,0.4)' }}
-                        onClick={handleSubmit}
-                      >
-                        ส่งคำร้องแจ้งซ่อม
-                      </Button>
+                    <div className={s.optional}>ข้อมูลเพิ่มเติม (ไม่บังคับ)</div>
+                    <div className={s.grid}>
+                      <Form.Item name="deviceBrand" label="ยี่ห้อ / รุ่น"><Input placeholder="เช่น DELL OptiPlex 7090" /></Form.Item>
+                      <Form.Item name="assetCompany" label="บริษัท"><Input placeholder="บริษัทผู้ผลิต" /></Form.Item>
+                      <Form.Item name="assetFy" label="ปีงบประมาณ"><Input placeholder="เช่น 67" /></Form.Item>
+                      <Form.Item name="price" label="ราคา (บาท)">
+                        <InputNumber
+                          style={{ width: '100%' }} placeholder="0.00" min={0}
+                          formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                          parser={(v) => v?.replace(/,/g, '') as any}
+                        />
+                      </Form.Item>
                     </div>
-                  </Form>
-                </Card>
-              ),
-            },
-            {
-              key: 'status',
-              label: (
-                <span style={{ fontWeight: 500 }}>
-                  <Badge count={pending} size="small" offset={[4, -2]}>
-                    <ClockCircleOutlined style={{ marginRight: 6 }} />
-                  </Badge>
-                  สถานะการซ่อม
-                </span>
-              ),
-              children: (
-                <Card style={{ background: 'var(--app-surface)', border: '1px solid var(--app-border)', borderRadius: 12, boxShadow: '0 1px 3px rgba(15,23,42,0.06), 0 4px 16px rgba(15,23,42,0.05)' }}>
-                  <div style={{ marginBottom: 16, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                    <Input
-                      allowClear
-                      prefix={<SearchOutlined style={{ color: 'var(--app-text-2)' }} />}
-                      placeholder="ค้นหาเลขที่ เช่น IT-0032 หรือเลขครุภัณฑ์"
-                      style={{ width: 280 }}
-                      value={searchText}
-                      onChange={e => setSearchText(e.target.value)}
-                    />
-                    <Select
-                      mode="multiple"
-                      allowClear
-                      placeholder="กรองตามสถานะ"
-                      style={{ minWidth: 240 }}
-                      value={filterStatusIds}
-                      onChange={(v) => setFilterStatusIds(v ?? [])}
-                      options={processStatuses.map(s => ({ value: s.id, label: s.it_process_status_name }))}
-                    />
-                    <DatePicker.RangePicker
-                      allowClear
-                      placeholder={['วันที่เริ่ม', 'วันที่สิ้นสุด']}
-                      style={{ width: 280 }}
-                      onChange={(_, dateStrings) =>
-                        setFilterDateRange(dateStrings?.[0] && dateStrings?.[1] ? [dateStrings[0], dateStrings[1]] : null)
-                      }
-                    />
+                  </section>
+
+                  <section className={s.panel} aria-labelledby="sec-problem">
+                    <h2 id="sec-problem" className={s.secTitle}><span className={s.step}>2</span>ปัญหาที่พบ</h2>
+                    <Form.Item name="problemCategory" label="หมวดหมู่ปัญหา" rules={[{ required: true, message: 'กรุณาเลือกหมวดหมู่ปัญหา' }]}>
+                      <Radio.Group className={s.cards}>
+                        {problemCategories.map(c => (
+                          <Radio key={c.it_problem_category_id} value={c.it_problem_category_id} className={s.card}>
+                            <span className={s.cardName}>{c.name}</span>
+                            <span className={s.cardDesc}>{c.description}</span>
+                          </Radio>
+                        ))}
+                      </Radio.Group>
+                    </Form.Item>
+                    <Form.Item
+                      name="symptom" label="อาการที่พบ" rules={[{ required: true, message: 'กรุณาระบุอาการที่พบ' }]}
+                      extra="ยิ่งละเอียดยิ่งซ่อมได้เร็ว เช่น เริ่มเป็นเมื่อไร มีข้อความ Error ว่าอะไร"
+                    >
+                      <TextArea
+                        rows={4} showCount maxLength={500}
+                        placeholder={`เช่น\n• เครื่องไม่ติด กดปุ่ม Power แล้วไม่มีสัญญาณ\n• เปิดโปรแกรมไม่ได้ ขึ้น Error ว่า...`}
+                      />
+                    </Form.Item>
+                    <Form.Item name="urgency" label="ความเร่งด่วน" rules={[{ required: true, message: 'กรุณาเลือกความเร่งด่วน' }]}>
+                      <Radio.Group className={s.cards}>
+                        {priorityLevels.map(l => (
+                          <Radio key={l.it_priority_level_id} value={l.it_priority_level_id} className={s.card}>
+                            <Pill tone={priorityTone(l.name)}>{l.name}</Pill>
+                            <span className={s.cardDesc}>{l.description}</span>
+                          </Radio>
+                        ))}
+                      </Radio.Group>
+                    </Form.Item>
+                    <Form.Item label="ภาพถ่ายอาการ (ถ้ามี)" extra="สูงสุด 3 รูป รองรับ JPG, PNG, WEBP" style={{ marginBottom: 0 }}>
+                      <Upload
+                        listType="picture-card"
+                        fileList={imageList}
+                        accept=".jpg,.jpeg,.png,.gif,.webp"
+                        beforeUpload={(file) => {
+                          const isImage = file.type.startsWith('image/')
+                          if (!isImage) {
+                            message.error(`${file.name} ไม่ใช่ไฟล์รูปภาพ`)
+                            return Upload.LIST_IGNORE
+                          }
+                          if (imageList.length >= 3) {
+                            message.error('อัปโหลดได้สูงสุด 3 รูปเท่านั้น')
+                            return Upload.LIST_IGNORE
+                          }
+                          return false
+                        }}
+                        onChange={({ fileList }) => setImageList(fileList.slice(0, 3))}
+                        onRemove={(file) => setImageList(prev => prev.filter(f => f.uid !== file.uid))}
+                      >
+                        {imageList.length < 3 && <div className={s.upload}><UploadOutlined /><div>อัปโหลดรูป</div></div>}
+                      </Upload>
+                    </Form.Item>
+                  </section>
+
+                  <div className={s.submit}>
+                    <Button size="large" onClick={() => { form.resetFields(); setImageList([]) }}>ล้างข้อมูล</Button>
+                    <Button type="primary" size="large" icon={<SendOutlined />} onClick={handleSubmit}>ส่งคำร้องแจ้งซ่อม</Button>
                   </div>
-                  <Table
-                    dataSource={filteredRequests}
-                    columns={columns}
-                    rowKey="it_repair_request_id"
-                    scroll={{ x: 1100 }}
-                    pagination={{ pageSize: 10, showSizeChanger: false }}
-                    style={{ color: 'var(--app-text)' }}
-                    onRow={(r) => ({ onClick: () => setDetailModal(r), style: { cursor: 'pointer' } })}
-                  />
-                </Card>
+                </Form>
               ),
             },
             {
-              key: 'kanban',
-              label: (
-                <span style={{ fontWeight: 500 }}>
-                  <AppstoreOutlined style={{ marginRight: 6 }} />Kanban
-                </span>
-              ),
+              key: 'status', label: 'รายการซ่อม',
               children: (
                 <>
-                  <div style={{ marginBottom: 12 }}>
-                    <Input
-                      allowClear
-                      prefix={<SearchOutlined style={{ color: 'var(--app-text-2)' }} />}
-                      placeholder="ค้นหาเลขที่ เช่น IT-0032 หรือเลขครุภัณฑ์"
-                      style={{ width: 280 }}
-                      value={searchText}
-                      onChange={e => setSearchText(e.target.value)}
-                    />
-                  </div>
+                  {filterBar}
+                  <Table
+                    className={s.table} dataSource={filteredRequests} columns={columns} rowKey="it_repair_request_id" scroll={{ x: 1180 }}
+                    pagination={{ pageSize: 10, showSizeChanger: false }}
+                    locale={{ emptyText: 'ไม่พบงานซ่อมตามเงื่อนไข' }}
+                    onRow={(r) => ({ onClick: () => setDetailModal(r), style: { cursor: 'pointer' } })}
+                  />
+                </>
+              ),
+            },
+            {
+              key: 'kanban', label: 'Kanban',
+              children: (
+                <>
+                  {filterBar}
+                  <p className={s.hint}>บอร์ดแสดงเฉพาะงานที่ยังดำเนินการอยู่ งานที่ซ่อมเสร็จ ปฏิเสธ หรือซื้อทดแทน ดูได้ที่รายการซ่อม</p>
                   <RepairKanbanView
                     rows={filteredRequests}
                     onDetail={(row) => {
@@ -935,165 +769,99 @@ const PageContent = () => {
             },
           ]}
         />
-      </div>
+      </main>
 
-      {/* ── IT Asset Search Modal ─────────────────────────────────────────────── */}
+      {/* ── ค้นหาครุภัณฑ์ ── */}
       <Modal
-        title={
-          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <QrcodeOutlined style={{ color: '#a78bfa' }} />
-            ค้นหาครุภัณฑ์คอมพิวเตอร์และอุปกรณ์ IT
-          </span>
-        }
-        open={assetModalOpen}
+        title="ค้นหาครุภัณฑ์คอมพิวเตอร์และอุปกรณ์ IT" open={assetModalOpen}
         onCancel={() => { setAssetModalOpen(false); setAssetSearch('') }}
-        footer={null}
-        width={1200}
-        destroyOnHidden
+        footer={null} width={1200} destroyOnHidden
       >
         <Input
-          prefix={<SearchOutlined style={{ color: 'var(--app-text-2)' }} />}
-          placeholder="ค้นหาจากเลขครุภัณฑ์ ชื่ออุปกรณ์ Serial Number หรือหน่วยงาน..."
-          value={assetSearch}
-          onChange={e => setAssetSearch(e.target.value)}
-          allowClear
-          autoFocus
-          size="large"
-          style={{ marginBottom: 16 }}
+          prefix={<SearchOutlined />} placeholder="เลขครุภัณฑ์ ชื่ออุปกรณ์ Serial Number หรือหน่วยงาน"
+          value={assetSearch} onChange={e => setAssetSearch(e.target.value)} allowClear autoFocus size="large" style={{ marginBottom: 16 }}
         />
         <Table
-          dataSource={assetResults}
-          rowKey="noid"
-          loading={assetLoading}
-          size="small"
+          dataSource={assetResults} rowKey="noid" loading={assetLoading} size="small" scroll={{ x: 900 }}
           pagination={{ pageSize: 8, size: 'small' }}
           columns={[
-            { title: 'เลขครุภัณฑ์', dataIndex: 'noid',        key: 'noid',        width: 120, render: (v: string) => <code style={{ color: '#a78bfa' }}>{v}</code> },
+            { title: 'เลขครุภัณฑ์', dataIndex: 'noid',        key: 'noid',        width: 140, render: (v: string) => <span className={s.no}>{v}</span> },
             { title: 'ชื่ออุปกรณ์',  dataIndex: 'names',       key: 'names' },
             { title: 'รุ่น',          dataIndex: 'models',      key: 'models',      width: 140 },
             { title: 'บริษัท',        dataIndex: 'companyname', key: 'companyname', width: 140 },
-            { title: 'สถานที่',       dataIndex: 'locates',     key: 'locates',     width: 160, render: (v: string) => <Text style={{ color: 'var(--app-text-2)' }}>{v}</Text> },
-            { title: 'ปีงบ',          dataIndex: 'fy',          key: 'fy',          width: 60  },
+            { title: 'สถานที่',       dataIndex: 'locates',     key: 'locates',     width: 160 },
+            { title: 'ปีงบ',          dataIndex: 'fy',          key: 'fy',          width: 70 },
             {
-              title: 'ราคา/หน่วย', dataIndex: 'perunits', key: 'perunits', width: 110, align: 'right' as const,
-              render: (v: number | null) => v != null
-                ? <Text style={{ color: '#6ee7b7', fontFamily: 'monospace' }}>{v.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</Text>
-                : <Text style={{ color: 'var(--app-text-3)' }}>-</Text>,
+              title: 'ราคา/หน่วย', dataIndex: 'perunits', key: 'perunits', width: 120, align: 'right' as const,
+              render: (v: number | null) => v != null ? v.toLocaleString('th-TH', { minimumFractionDigits: 2 }) : '-',
             },
             {
-              title: 'เลือก', key: 'action', width: 70, align: 'center' as const,
-              render: (_: any, record: EquipmentAsset) => (
-                <Button type="primary" size="small" onClick={() => handleSelectItAsset(record)}>เลือก</Button>
-              ),
+              title: '', key: 'action', width: 80, align: 'center' as const,
+              render: (_: unknown, record: EquipmentAsset) => <Button type="primary" size="small" onClick={() => handleSelectItAsset(record)}>เลือก</Button>,
             },
           ]}
         />
       </Modal>
 
-      {/* ── Detail Modal ──────────────────────────────────────────────────────── */}
+      {/* ── รายละเอียดคำร้อง ── */}
       <Modal
-        title={
-          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <InfoCircleOutlined style={{ color: '#a78bfa' }} />
-            รายละเอียดคำร้อง IT-{String(detailModal?.it_repair_request_id ?? '').padStart(4, '0')}
-          </span>
-        }
-        open={!!detailModal}
-        onCancel={() => setDetailModal(null)}
+        title={<span style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>คำร้อง {repairNo(d?.it_repair_request_id)}{d && <StatusPill r={d} />}</span>}
+        open={!!d} onCancel={() => setDetailModal(null)} width={900} destroyOnHidden
         footer={
           <Space>
             <Button onClick={() => setDetailModal(null)}>ปิด</Button>
-            <Button icon={<PrinterOutlined />} onClick={() => detailModal && setPrintSlip(detailModal)} style={{ background: '#5b21b6', color: '#fff', borderColor: '#5b21b6' }}>
-              พิมพ์ใบส่งซ่อม
-            </Button>
+            <Button type="primary" icon={<PrinterOutlined />} onClick={() => d && setPrintSlip(d)}>พิมพ์ใบส่งซ่อม</Button>
           </Space>
         }
-        width={1000}
-        destroyOnHidden
       >
-        {detailModal && (
+        {d && (
           <>
-            <Descriptions
-              column={2}
-              size="small"
-              bordered
-              styles={{ label: { color: 'var(--app-text-2)', background: 'var(--app-bg)', width: 130 }, content: { background: 'var(--app-surface)', color: 'var(--app-text)' } }}
-            >
-              <Descriptions.Item label="เลขที่คำร้อง" span={1}>
-                <Text style={{ color: '#a78bfa', fontWeight: 600 }}>IT-{String(detailModal.it_repair_request_id).padStart(4, '0')}</Text>
-              </Descriptions.Item>
-              <Descriptions.Item label="วันที่แจ้ง">
-                {new Date(detailModal.created_at).toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' })}
-              </Descriptions.Item>
-              <Descriptions.Item label="ผู้แจ้ง">{detailModal.created_by_name}</Descriptions.Item>
-              <Descriptions.Item label="หน่วยงาน">{detailModal.major_name}</Descriptions.Item>
-              {detailModal.submajor_name ? <Descriptions.Item label="แผนก" span={2}>{detailModal.submajor_name}</Descriptions.Item> : null}
-              <Descriptions.Item label="ประเภทอุปกรณ์">{detailModal.equipment_type_name}</Descriptions.Item>
-              <Descriptions.Item label="ยี่ห้อ/รุ่น">{detailModal.brand || '-'}</Descriptions.Item>
-              {detailModal.equipment_number ? <Descriptions.Item label="เลขครุภัณฑ์" span={2}><code style={{ color: '#a78bfa' }}>{detailModal.equipment_number}</code></Descriptions.Item> : null}
-              {detailModal.equipment_name ? <Descriptions.Item label="ชื่ออุปกรณ์" span={2}>{detailModal.equipment_name}</Descriptions.Item> : null}
-              {detailModal.location ? <Descriptions.Item label="สถานที่ติดตั้ง" span={2}>{detailModal.location}</Descriptions.Item> : null}
-              <Descriptions.Item label="หมวดหมู่ปัญหา">
-                {(() => { const color = getProblemCategoryColor(detailModal.problem_category_name); return <Tag style={{ color, borderColor: color + '55' }}>{detailModal.problem_category_name}</Tag> })()}
-              </Descriptions.Item>
-              <Descriptions.Item label="ความเร่งด่วน">
-                <Tag color={getPriorityColorByName(detailModal.priority_name).color}>{detailModal.priority_name}</Tag>
-              </Descriptions.Item>
-              <Descriptions.Item label="อาการที่แจ้ง" span={2} styles={{ content: { whiteSpace: 'pre-wrap' } }}>
-                {detailModal.problem_description}
-              </Descriptions.Item>
-            </Descriptions>
-
-            <div style={{ marginTop: 16 }}>
-              <Text style={{ color: 'var(--app-text-2)', fontSize: 12, display: 'block', marginBottom: 8 }}>ความคืบหน้า</Text>
-              <Timeline
-                items={[
-                  { color: 'blue', content: <Text style={{ color: 'var(--app-text)' }}>รับคำร้อง — {new Date(detailModal.created_at).toLocaleDateString('th-TH')}</Text> },
-                ]}
-              />
+            <div className={s.problem}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                <Pill tone={categoryTone(d.problem_category_name)}>{d.problem_category_name}</Pill>
+                <Pill tone={priorityTone(d.priority_name)}>{d.priority_name}</Pill>
+              </div>
+              <div style={{ whiteSpace: 'pre-wrap' }}>{d.problem_description}</div>
             </div>
-
+            <Descriptions column={{ xs: 1, md: 2, lg: 2, xl: 2, xxl: 2 }} size="small" bordered styles={{ label: { width: 130, fontWeight: 600, color: 'var(--app-text)' } }}>
+              <Descriptions.Item label="ผู้แจ้ง">{d.created_by_name}</Descriptions.Item>
+              <Descriptions.Item label="วันที่แจ้ง">{fmtThaiDateTime(d.created_at)}</Descriptions.Item>
+              <Descriptions.Item label="หน่วยงาน">{[d.major_name, d.submajor_name].filter(Boolean).join(' · ')}</Descriptions.Item>
+              <Descriptions.Item label="สถานที่ติดตั้ง">{d.location || '-'}</Descriptions.Item>
+              <Descriptions.Item label="อุปกรณ์">{[d.equipment_type_name, d.equipment_name].filter(Boolean).join(' · ')}</Descriptions.Item>
+              <Descriptions.Item label="ยี่ห้อ/รุ่น">{d.brand || '-'}</Descriptions.Item>
+              <Descriptions.Item label="เลขครุภัณฑ์">{d.equipment_number || '-'}</Descriptions.Item>
+              <Descriptions.Item label="ช่างผู้รับงาน">{d.assigned_to_name || 'ยังไม่มีผู้รับงาน'}</Descriptions.Item>
+            </Descriptions>
+            <h3 className={s.h3}>ความคืบหน้า</h3>
+            <Timeline items={timeline} />
             {(detailImagesLoading || detailImages.length > 0) && (
-              <div style={{ marginTop: 16 }}>
-                <Text style={{ color: 'var(--app-text-2)', fontSize: 12, display: 'block', marginBottom: 8 }}>ภาพถ่ายอาการ</Text>
-                {detailImagesLoading ? (
-                  <Spin size="small" />
-                ) : (
+              <>
+                <h3 className={s.h3} style={{ marginTop: 0 }}>ภาพถ่ายอาการ</h3>
+                {detailImagesLoading ? <Spin size="small" /> : (
                   <AntImage.PreviewGroup>
                     <Space wrap>
                       {detailImages.map(img => (
                         <AntImage
-                          key={img.it_repair_request_image_id}
+                          key={img.it_repair_request_image_id} alt="ภาพถ่ายอาการ"
                           src={withBase(`/api/v1/it/repair-request-images/${img.it_repair_request_image_id}/file`)}
-                          width={80}
-                          height={80}
-                          style={{ objectFit: 'cover', borderRadius: 6, border: '1px solid var(--app-border)' }}
+                          width={96} height={96} style={{ objectFit: 'cover', borderRadius: 6, border: '1px solid var(--app-border-strong)' }}
                         />
                       ))}
                     </Space>
                   </AntImage.PreviewGroup>
                 )}
-              </div>
+              </>
             )}
           </>
         )}
       </Modal>
 
-      {/* ── Print Slip Modal ──────────────────────────────────────────────────── */}
+      {/* ── ใบส่งซ่อม ── */}
       <Modal
-        title={
-          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <PrinterOutlined style={{ color: '#a78bfa' }} />
-            ใบส่งซ่อม IT-{String(printSlip?.it_repair_request_id ?? '').padStart(4, '0')}
-          </span>
-        }
-        open={!!printSlip}
-        onCancel={() => setPrintSlip(null)}
+        title={`ใบส่งซ่อม ${repairNo(printSlip?.it_repair_request_id)}`} open={!!printSlip} onCancel={() => setPrintSlip(null)}
         footer={<Button onClick={() => setPrintSlip(null)}>ปิด</Button>}
-        width="90%"
-        style={{ top: 24, maxWidth: 1100 }}
-        styles={{ body: { padding: 0, height: '80vh' } }}
-        destroyOnHidden
+        width="90%" style={{ top: 24, maxWidth: 1100 }} styles={{ body: { padding: 0, height: '80vh' } }} destroyOnHidden
       >
         <div style={{ width: '100%', height: '100%' }}>
           {printSlip && <RepairSlipPDFViewer data={toSlipData(printSlip, printPr)} />}
@@ -1104,32 +872,21 @@ const PageContent = () => {
 }
 
 export default function Page() {
-  const { mode } = useThemeMode()
-  const isDark = mode === 'dark'
+  const isDark = useThemeMode().mode === 'dark'
   return (
-    <ConfigProvider
-      theme={{
-        algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
-        token: { colorPrimary: '#7c3aed', borderRadius: 8 },
-        components: {
-          Table: {
-            headerBg: isDark ? 'rgba(124,58,237,0.16)' : 'rgba(124,58,237,0.08)',
-            headerColor: isDark ? '#c4b5fd' : '#6d28d9',
-            headerSplitColor: 'transparent',
-            rowHoverBg: isDark ? 'rgba(124,58,237,0.10)' : 'rgba(124,58,237,0.05)',
-            borderColor: 'var(--app-border)',
+    <AppThemeProvider colorPrimary={PRIMARY}>
+      <ConfigProvider
+        theme={{
+          // ขอบช่องกรอกเข้มพอให้เห็นบนพื้นขาว (≥ 3:1)
+          token: { colorBorder: isDark ? '#64748b' : '#7c8aa0', colorText: isDark ? '#e2e8f0' : '#1e293b' },
+          components: {
+            Pagination: isDark ? { itemActiveColor: '#5eead4', itemActiveColorHover: '#99f6e4' } : {},
+            Table: { headerBg: isDark ? '#12433f' : '#00564a', headerColor: isDark ? '#ccfbf1' : '#ffffff', headerSplitColor: 'transparent', borderColor: 'var(--app-border-strong)' },
           },
-          Tabs: {
-            itemActiveColor: '#7c3aed',
-            itemSelectedColor: '#7c3aed',
-            inkBarColor: '#7c3aed',
-          },
-        },
-      }}
-    >
-      <App>
+        }}
+      >
         <PageContent />
-      </App>
-    </ConfigProvider>
+      </ConfigProvider>
+    </AppThemeProvider>
   )
 }

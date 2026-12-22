@@ -1,0 +1,124 @@
+/* หน้าแจ้งซ่อมคอมพิวเตอร์ — สีตัวหนังสือใช้ --app-text/-2 เพื่อให้อ่านชัดทั้งโหมดสว่างและมืด */
+
+.title { margin: 0; font-size: 28px; line-height: 1.35; font-weight: 800; color: #fff; }
+.cta:global(.ant-btn) { background: #fff; color: #00493e; border-color: #fff; font-weight: 700; }
+.cta:global(.ant-btn):hover { background: #d7f3ec !important; color: #00352d !important; border-color: #d7f3ec !important; }
+
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(150px, 1fr)); gap: 10px; align-self: center; }
+.tile {
+  text-align: left;
+  font: inherit;
+  color: #fff;
+  cursor: pointer;
+  background: rgba(0, 0, 0, .22);
+  border: 1px solid rgba(255, 255, 255, .35);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.tile:hover { background: rgba(0, 0, 0, .34); }
+.tile b { display: block; font-size: 30px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tile span { font-size: 14px; }
+.tile:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.tileOn, .tileOn:hover { background: #fff; color: #00493e; border-color: #fff; }
+
+/* ── แท็บ: สีเข้ม ขอบชัด ── */
+.tabs { display: flex; gap: 10px; max-width: 100%; overflow-x: auto; margin-bottom: 18px; padding: 3px; }
+.tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  color: #003d34;
+  background: #bfdfd7;
+  border: 2px solid #00564a;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.tab:hover { background: #a9d3c9; }
+.tabOn, .tabOn:hover { background: #00564a; color: #fff; border-color: #00352d; box-shadow: 0 3px 10px rgba(0, 73, 62, .35); }
+.tabCount { min-width: 26px; padding: 1px 8px; border-radius: 999px; font-size: 14px; text-align: center; background: #00564a; color: #fff; }
+.tabOn .tabCount { background: #fff; color: #00493e; }
+:global([data-theme="dark"]) .tab { background: #12302f; color: #ccfbf1; border-color: #2aa594; }
+:global([data-theme="dark"]) .tab:hover { background: #1a4543; }
+:global([data-theme="dark"]) .tabOn, :global([data-theme="dark"]) .tabOn:hover { background: #0f766e; color: #fff; border-color: #99f6e4; box-shadow: none; }
+
+/* ── ฟอร์ม ── */
+.panel {
+  background: var(--app-surface);
+  border: 1px solid var(--app-border-strong);
+  border-radius: 14px;
+  padding: 20px 22px 24px;
+  margin-bottom: 18px;
+}
+.secTitle { display: flex; align-items: center; gap: 10px; margin: 0 0 18px; font-size: 19px; font-weight: 700; color: var(--app-text); }
+.step { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #006a5a; color: #fff; font-size: 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0 18px; }
+.panel :global(.ant-form-item-label > label) { font-weight: 600; font-size: 15px; color: var(--app-text); }
+.panel :global(.ant-form-item-extra) { color: var(--app-text-2); font-size: 13px; }
+.optional { margin: 4px 0 14px; padding-top: 16px; border-top: 1px solid var(--app-border-strong); font-size: 14px; font-weight: 600; color: var(--app-text-2); }
+
+.cards:global(.ant-radio-group) { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.card:global(.ant-radio-wrapper) {
+  align-items: flex-start;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #7c8aa0;
+  border-radius: 10px;
+  background: var(--app-surface);
+}
+.card:global(.ant-radio-wrapper):hover { border-color: #006a5a; }
+.card:global(.ant-radio-wrapper-checked) {
+  border-color: #006a5a;
+  box-shadow: inset 0 0 0 1px #006a5a;
+  background: #dff1ed;
+}
+:global([data-theme="dark"]) .card:global(.ant-radio-wrapper-checked) { border-color: #2dd4bf; box-shadow: inset 0 0 0 1px #2dd4bf; background: #12433f; }
+.cardName { display: block; font-size: 15px; font-weight: 700; color: var(--app-text); }
+.cardDesc { display: block; margin-top: 2px; font-size: 13px; line-height: 1.45; color: var(--app-text-2); }
+:global([data-theme="dark"]) .cardDesc { color: #b6c2d1; }
+.upload { color: var(--app-text); font-size: 13px; line-height: 1.8; }
+.submit { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
+
+/* ── ตัวกรอง + รายการ ── */
+.filters { display: grid; grid-template-columns: minmax(220px, 320px) minmax(180px, 260px) minmax(330px, 400px) 1fr; gap: 12px; align-items: center; margin-bottom: 14px; }
+.found { justify-self: end; font-size: 14px; font-weight: 600; color: var(--app-text); }
+.hint { margin: 0 0 10px; font-size: 13px; color: var(--app-text-2); }
+.table { border: 1px solid var(--app-border-strong); border-radius: 12px; overflow: hidden; background: var(--app-surface); }
+.table :global(.ant-pagination) { padding-inline: 16px; }
+.no { font-size: 15px; font-weight: 700; white-space: nowrap; color: #005247; }
+:global([data-theme="dark"]) .no { color: #5eead4; }
+.strong { font-weight: 600; font-size: 14px; color: var(--app-text); }
+.symptom { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; color: var(--app-text); }
+.sub { font-size: 13px; color: var(--app-text-2); }
+
+/* ปฏิทิน + เวลา บนจอแคบ: เรียงแนวตั้งและเลื่อนได้ ไม่ล้นจอ */
+@media (max-width: 640px) {
+  .picker { max-width: calc(100vw - 16px); left: 8px !important; }
+  .picker :global(.ant-picker-panel-container) { max-width: calc(100vw - 16px); overflow-x: auto; }
+  .picker :global(.ant-picker-panel-layout) { flex-direction: column; }
+  .picker :global(.ant-picker-presets) { max-width: none; }
+  .picker :global(.ant-picker-presets ul) { display: flex; flex-wrap: wrap; height: auto; border-inline-end: 0; }
+}
+
+/* ── รายละเอียด ── */
+.problem { margin: 8px 0 16px; padding: 14px 16px; border: 1px solid var(--app-border-strong); border-left: 4px solid #0f9d86; border-radius: 10px; font-size: 15px; line-height: 1.6; color: var(--app-text); }
+.h3 { margin: 20px 0 14px; font-size: 16px; font-weight: 700; color: var(--app-text); }
+
+@media (max-width: 1100px) {
+  .filters { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 640px) {
+  .title { font-size: 23px; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; overflow: visible; }
+  .tab { flex-wrap: wrap; justify-content: center; gap: 2px 6px; padding: 8px 4px; font-size: 14px; line-height: 1.3; }
+  .filters { grid-template-columns: minmax(0, 1fr); }
+  .found { justify-self: start; }
+  .panel { padding: 16px 14px 18px; }
+  .submit > * { flex: 1; }
+}

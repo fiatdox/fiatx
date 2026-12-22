@@ -2,13 +2,12 @@
 // Kanban board แสดงสถานะงานซ่อมแบบอ่านอย่างเดียว — หน้าตาเดียวกับบอร์ดหน้า "จัดการงานซ่อม"
 // แต่ไม่มีปุ่มจัดการใด ๆ เหลือเฉพาะปุ่มรายละเอียด ใช้ในหน้าแจ้งซ่อม (/information-technology/maintenance)
 import { useEffect, useState } from 'react'
-import { Button, Tag, Typography } from 'antd'
+import { Button } from 'antd'
 import {
   ClockCircleOutlined, UserOutlined, EnvironmentOutlined, BarcodeOutlined,
   ToolOutlined, InfoCircleOutlined, CheckSquareOutlined, CloseCircleOutlined, MedicineBoxOutlined,
 } from '@ant-design/icons'
-
-const { Text } = Typography
+import { Pill, categoryTone, priorityTone, useTone, type ToneName } from './repairTone'
 
 // แถวข้อมูลดิบจาก API /it/repair-requests — ใช้เฉพาะ field ที่บอร์ดต้องแสดง
 export interface RepairKanbanRow {
@@ -74,32 +73,14 @@ interface PrInfo {
 
 // ── คอลัมน์ตาม process_status_id (ชุดเดียวกับหน้า manage + เสร็จสิ้น/ยกเลิกต่อท้าย) ──
 // คอลัมน์รออนุมัติรวม 2 สถานะ: 6 = รอหัวหน้า IT, 9 = หัวหน้า IT อนุมัติแล้ว รอหัวหน้าภารกิจ
-const COLUMNS: { key: string; ids: number[]; title: string; accent: string }[] = [
-  { key: 'pending',     ids: [1],    title: 'รอดำเนินการ',                              accent: '#f59e0b' },
-  { key: 'in_progress', ids: [2],    title: 'กำลังดำเนินการ',                            accent: '#06b6d4' },
-  { key: 'approval',    ids: [6, 9], title: 'รออนุมัติหัวหน้า IT / หัวหน้าภารกิจ',       accent: '#a855f7' },
-  { key: 'pr',          ids: [3],    title: 'ออกใบ PR เจ้าหน้าที่ IT',                   accent: '#f97316' },
-  { key: 'po',          ids: [7],    title: 'ขั้นตอน PO โดยพัสดุ / เสนอผู้อำนวยการ',     accent: '#0d9488' },
-  { key: 'delivery',    ids: [8],    title: 'รอรับของ / รับอะไหล่',                      accent: '#0ea5e9' },
+const COLUMNS: { key: string; ids: number[]; title: string; accent: ToneName }[] = [
+  { key: 'pending',     ids: [1],    title: 'รอดำเนินการ',                              accent: 'amber' },
+  { key: 'in_progress', ids: [2],    title: 'กำลังดำเนินการ',                            accent: 'cyan' },
+  { key: 'approval',    ids: [6, 9], title: 'รออนุมัติหัวหน้า IT / หัวหน้าภารกิจ',       accent: 'violet' },
+  { key: 'pr',          ids: [3],    title: 'ออกใบ PR เจ้าหน้าที่ IT',                   accent: 'orange' },
+  { key: 'po',          ids: [7],    title: 'ขั้นตอน PO โดยพัสดุ / เสนอผู้อำนวยการ',     accent: 'teal' },
+  { key: 'delivery',    ids: [8],    title: 'รอรับของ / รับอะไหล่',                      accent: 'blue' },
 ]
-
-const URGENCY_BY_PRIORITY_NAME: Record<string, { color: string; label: string }> = {
-  'วิกฤต':   { color: 'error',      label: 'วิกฤต' },
-  'ด่วนมาก': { color: 'error',      label: 'ด่วนมาก' },
-  'ด่วน':    { color: 'warning',    label: 'ด่วน' },
-  'ปานกลาง': { color: 'processing', label: 'ปานกลาง' },
-  'ปกติ':    { color: 'default',    label: 'ปกติ' },
-}
-
-const PROBLEM_CATEGORY_COLOR: Record<string, string> = {
-  'ฮาร์ดแวร์': '#f87171', 'ซอฟต์แวร์': '#60a5fa', 'อุปกรณ์ต่อพ่วง': '#34d399',
-  'เครือข่าย': '#fbbf24', 'อื่น ๆ': 'var(--app-text-2)',
-}
-
-// จุดสีระดับความเร่งด่วนที่ช่างประเมิน — เขียว → เหลือง → ส้ม → แดง (โทนเดียวกับหน้า manage)
-const PRIORITY_DOT: Record<string, string> = {
-  'วิกฤต': '#ef4444', 'ด่วนมาก': '#ef4444', 'ด่วน': '#f97316', 'ปานกลาง': '#eab308', 'ปกติ': '#22c55e',
-}
 
 // ── Date helpers (พ.ศ.) ──
 const fmtDate = (iso: string): string => {
@@ -121,12 +102,7 @@ const daysSince = (iso: string): number | null => {
   return Math.max(0, Math.floor((Date.now() - from.getTime()) / 86400000))
 }
 
-const daysColor = (days: number): string => {
-  if (days <= 3)  return '#22c55e'
-  if (days <= 7)  return '#f59e0b'
-  if (days <= 14) return '#f97316'
-  return '#ef4444'
-}
+const daysTone = (days: number): ToneName => (days <= 3 ? 'green' : days <= 7 ? 'amber' : days <= 14 ? 'orange' : 'red')
 
 const daysUntil = (iso?: string): number | null => {
   if (!iso) return null
@@ -137,11 +113,11 @@ const daysUntil = (iso?: string): number | null => {
   return Math.round((due.getTime() - t.getTime()) / 86400000)
 }
 
-const dueStatus = (left: number): { color: string; label: string } => {
-  if (left > 1)   return { color: '#22c55e', label: `เหลืออีก ${left} วัน` }
-  if (left === 1) return { color: '#f59e0b', label: 'เหลืออีก 1 วัน' }
-  if (left === 0) return { color: '#f59e0b', label: 'ครบกำหนดวันนี้' }
-  return { color: '#ef4444', label: `เกินกำหนด ${Math.abs(left)} วัน` }
+const dueStatus = (left: number): { tone: ToneName; label: string } => {
+  if (left > 1)   return { tone: 'green', label: `เหลืออีก ${left} วัน` }
+  if (left === 1) return { tone: 'amber', label: 'เหลืออีก 1 วัน' }
+  if (left === 0) return { tone: 'amber', label: 'ครบกำหนดวันนี้' }
+  return { tone: 'red', label: `เกินกำหนด ${Math.abs(left)} วัน` }
 }
 
 // กำหนดเสร็จล่าสุด — ถ้าเคยผลัดสัญญา ใช้กำหนดใหม่ของครั้งล่าสุด (extensions[0])
@@ -161,6 +137,7 @@ const originalDueIso = (row: RepairKanbanRow, exts: Extension[]): string | undef
 
 // ประวัติผลัดสัญญาต่อท้ายการ์ด — ย่อเหลือรายการล่าสุด กดขยายดูทั้งหมดได้ (กันการ์ดยาว)
 const ExtensionHistory = ({ exts }: { exts: Extension[] }) => {
+  const amber = useTone()('amber')
   const [open, setOpen] = useState(false)
   if (exts.length === 0) return null
   const shown = open ? exts : exts.slice(0, 1)
@@ -168,25 +145,26 @@ const ExtensionHistory = ({ exts }: { exts: Extension[] }) => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginBottom: 6 }}>
       {shown.map((ex, i) => (
         <div key={i} style={{
-          fontSize: 10, lineHeight: 1.5, padding: '3px 7px', borderRadius: 6,
-          background: '#f59e0b0d', border: '1px dashed #f59e0b2e',
+          fontSize: 13, lineHeight: 1.5, padding: '3px 7px', borderRadius: 6,
+          background: amber.bg, border: `1px dashed ${amber.bd}`,
         }}>
-          <span style={{ color: '#f59e0b', fontWeight: 700 }}>+{ex.days} วัน</span>
-          {ex.newDueIso && <span style={{ color: 'var(--app-text-2)' }}> → กำหนดใหม่ {fmtDate(ex.newDueIso)}</span>}
-          <span style={{ color: 'var(--app-text-3)' }}> · {ex.date}</span>
-          <div style={{ color: 'var(--app-text-2)' }}>
+          <span style={{ color: amber.fg, fontWeight: 700 }}>+{ex.days} วัน</span>
+          {ex.newDueIso && <span style={{ color: 'var(--app-text)' }}> → กำหนดใหม่ {fmtDate(ex.newDueIso)}</span>}
+          <span style={{ color: 'var(--app-text)' }}> · {ex.date}</span>
+          <div style={{ color: 'var(--app-text)' }}>
             {ex.reason}
-            {ex.by && <span style={{ color: 'var(--app-text-3)' }}> — {ex.by}</span>}
+            {ex.by && <span style={{ color: 'var(--app-text)' }}> — {ex.by}</span>}
           </div>
         </div>
       ))}
       {exts.length > 1 && (
-        <a
-          onClick={() => setOpen(o => !o)}
-          style={{ fontSize: 10, color: '#f59e0b', userSelect: 'none' }}
+        <button
+          type="button" aria-expanded={open}
+          onClick={e => { e.stopPropagation(); setOpen(o => !o) }}
+          style={{ fontSize: 13, color: amber.fg, background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer' }}
         >
           {open ? '▲ ย่อประวัติผลัดสัญญา' : `▼ ดูประวัติผลัดสัญญาทั้งหมด (${exts.length} ครั้ง)`}
-        </a>
+        </button>
       )}
     </div>
   )
@@ -199,6 +177,7 @@ export default function RepairKanbanView({
   rows: RepairKanbanRow[]
   onDetail?: (row: RepairKanbanRow) => void
 }) {
+  const tone = useTone()
   // ประวัติผลัดสัญญาต่อคำร้อง — โหลดจาก API เฉพาะงานที่ช่างรับแล้ว
   const [extMap, setExtMap] = useState<Record<number, Extension[]>>({})
   // เช็กลิสต์ขั้นงาน (ออกเอกสาร) + ความคืบหน้า PR/PO ต่อคำร้อง
@@ -316,34 +295,35 @@ export default function RepairKanbanView({
     const left = daysUntil(dueIso)
     if (left === null) return null
     const ds = dueStatus(left)
+    const dc = tone(ds.tone)
     const firstIso = originalDueIso(row, exts)
     return (
       <div style={{
-        display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 5px', marginBottom: 6, fontSize: 10,
-        padding: '4px 7px', borderRadius: 6, background: ds.color + '14', border: `1px solid ${ds.color}33`,
+        display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 5px', marginBottom: 6, fontSize: 13,
+        padding: '4px 7px', borderRadius: 6, background: dc.bg, border: `1px solid ${dc.bd}`,
       }}>
-        <ClockCircleOutlined style={{ fontSize: 10, color: ds.color }} />
+        <ClockCircleOutlined style={{ fontSize: 13, color: dc.fg }} />
         {exts.length > 0 && firstIso ? (
           <>
-            <span style={{ color: 'var(--app-text-2)' }}>สัญญาแรก {fmtDate(firstIso)}</span>
-            <span style={{ color: 'var(--app-text-3)' }}>·</span>
-            <span style={{ color: '#f59e0b', fontWeight: 700 }}>ผลัดสัญญา {exts.length} ครั้ง</span>
-            <span style={{ color: 'var(--app-text-3)' }}>·</span>
+            <span style={{ color: 'var(--app-text)' }}>สัญญาแรก {fmtDate(firstIso)}</span>
+            <span style={{ color: 'var(--app-text)' }}>·</span>
+            <span style={{ color: tone('amber').fg, fontWeight: 700 }}>ผลัดสัญญา {exts.length} ครั้ง</span>
+            <span style={{ color: 'var(--app-text)' }}>·</span>
             {dueIso && <span style={{ color: 'var(--app-text)', fontWeight: 600 }}>ล่าสุด {fmtDate(dueIso)}</span>}
           </>
         ) : (
           <>
             {row.estimated_days != null && (
               <>
-                <span style={{ color: 'var(--app-text-2)' }}>ขอเวลา {row.estimated_days} วัน</span>
-                <span style={{ color: 'var(--app-text-3)' }}>·</span>
+                <span style={{ color: 'var(--app-text)' }}>ขอเวลา {row.estimated_days} วัน</span>
+                <span style={{ color: 'var(--app-text)' }}>·</span>
               </>
             )}
-            {dueIso && <span style={{ color: 'var(--app-text-2)' }}>กำหนดเสร็จ {fmtDate(dueIso)}</span>}
+            {dueIso && <span style={{ color: 'var(--app-text)' }}>กำหนดเสร็จ {fmtDate(dueIso)}</span>}
           </>
         )}
-        <span style={{ color: 'var(--app-text-3)' }}>·</span>
-        <span style={{ color: ds.color, fontWeight: 600 }}>{ds.label}</span>
+        <span style={{ color: 'var(--app-text)' }}>·</span>
+        <span style={{ color: dc.fg, fontWeight: 600 }}>{ds.label}</span>
       </div>
     )
   }
@@ -355,140 +335,125 @@ export default function RepairKanbanView({
           const items = rows
             .filter(r => col.ids.includes(r.process_status_id))
             .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+          const c = tone(col.accent)
           return (
-            <div key={col.key} style={{ width: 252, flexShrink: 0 }}>
+            <div key={col.key} style={{ width: 290, flexShrink: 0 }}>
               {/* Column header */}
               <div style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                padding: '8px 12px', borderRadius: 10, marginBottom: 8,
-                background: `linear-gradient(135deg, ${col.accent}2e, ${col.accent}0f)`,
-                borderLeft: `3px solid ${col.accent}`,
-                boxShadow: `inset 0 0 0 1px ${col.accent}26, 0 1px 2px rgba(15,23,42,0.06)`,
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 56,
+                padding: '8px 12px', borderRadius: 10, marginBottom: 8, background: c.solid, color: '#fff',
               }}>
-                <Text style={{ color: col.accent, fontSize: 12, fontWeight: 800 }}>{col.title}</Text>
-                <span style={{
-                  background: col.accent, color: '#fff',
-                  borderRadius: 10, padding: '1px 9px', fontSize: 11, fontWeight: 700,
-                  boxShadow: `0 2px 6px ${col.accent}55`,
-                }}>{items.length}</span>
+                <span style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.35 }}>{col.title}</span>
+                <span style={{ background: '#fff', color: c.solid, borderRadius: 999, minWidth: 28, textAlign: 'center', padding: '1px 8px', fontSize: 14, fontWeight: 800 }}>{items.length}</span>
               </div>
               {/* Cards */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 7, minHeight: 80 }}>
                 {items.length === 0 && (
                   <div style={{
                     textAlign: 'center', color: 'var(--app-text-3)', padding: '24px 0',
-                    border: '1px dashed var(--app-border-strong)', borderRadius: 8, fontSize: 11,
+                    border: '1px dashed var(--app-border-strong)', borderRadius: 8, fontSize: 14,
                   }}>ไม่มีงาน</div>
                 )}
                 {items.map(r => {
                   const days = ![5, 10].includes(r.process_status_id) ? daysSince(r.created_at) : null
-                  const urgency = URGENCY_BY_PRIORITY_NAME[r.priority_name ?? ''] ?? { color: 'default', label: r.priority_name ?? '-' }
-                  const catColor = PROBLEM_CATEGORY_COLOR[r.problem_category_name ?? ''] ?? 'var(--app-text-2)'
                   const exts = extMap[r.it_repair_request_id] ?? []
                   const info: PrInfo = prMap[r.it_repair_request_id] ?? {}
                   return (
                     <div key={r.it_repair_request_id}
                       onClick={() => onDetail?.(r)}
-                      onMouseEnter={e => { e.currentTarget.style.boxShadow = `0 6px 16px ${col.accent}40`; e.currentTarget.style.transform = 'translateY(-2px)' }}
+                      onMouseEnter={e => { e.currentTarget.style.boxShadow = '0 6px 16px rgba(15,23,42,.22)'; e.currentTarget.style.transform = 'translateY(-2px)' }}
                       onMouseLeave={e => { e.currentTarget.style.boxShadow = '0 1px 3px rgba(15,23,42,0.08), 0 1px 2px rgba(15,23,42,0.04)'; e.currentTarget.style.transform = 'none' }}
                       style={{
                         background: 'var(--app-surface)',
-                        border: '1px solid var(--app-border)',
-                        borderLeft: `3px solid ${col.accent}`,
+                        border: '1px solid var(--app-border-strong)',
+                        borderLeft: `4px solid ${c.bd}`,
                         borderRadius: 8, padding: '10px 11px',
                         cursor: 'pointer', transition: 'box-shadow .18s, transform .18s',
                         boxShadow: '0 1px 3px rgba(15,23,42,0.08), 0 1px 2px rgba(15,23,42,0.04)',
                       }}>
                       {/* Row 1: id + days + urgency */}
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, gap: 4 }}>
-                        <code style={{ color: '#8b5cf6', fontSize: 10, fontWeight: 700 }}>
+                        <code style={{ color: 'var(--app-text)', fontSize: 14, fontWeight: 700 }}>
                           IT-{String(r.it_repair_request_id).padStart(4, '0')}
                         </code>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                           {days !== null && (
-                            <span style={{ fontSize: 10, color: daysColor(days), whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                              <ClockCircleOutlined style={{ fontSize: 9 }} />{days} วัน
+                            <span style={{ fontSize: 13, color: tone(daysTone(days)).fg, fontWeight: 600, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                              <ClockCircleOutlined style={{ fontSize: 12 }} />{days} วัน
                             </span>
                           )}
-                          <Tag color={urgency.color} style={{ margin: 0, fontSize: 10, padding: '0 5px', lineHeight: '16px' }}>
-                            {urgency.label}
-                          </Tag>
+                          <Pill tone={priorityTone(r.priority_name)}>{r.priority_name ?? '-'}</Pill>
                         </div>
                       </div>
                       {/* Row 2: brand + type */}
-                      <div style={{ color: 'var(--app-text)', fontWeight: 600, fontSize: 12, marginBottom: 2, lineHeight: 1.4 }}>
+                      <div style={{ color: 'var(--app-text)', fontWeight: 600, fontSize: 15, marginBottom: 2, lineHeight: 1.4 }}>
                         {r.brand || r.equipment_type_name}
                         {r.equipment_type_name && r.brand && (
-                          <span style={{ color: 'var(--app-text-3)', fontSize: 10, fontWeight: 400 }}> · {r.equipment_type_name}</span>
+                          <span style={{ color: 'var(--app-text-3)', fontSize: 13, fontWeight: 400 }}> · {r.equipment_type_name}</span>
                         )}
                       </div>
                       {/* Row 3: asset no */}
                       {r.equipment_number && (
-                        <div style={{ color: '#fb923c', fontSize: 10, fontFamily: 'monospace', marginBottom: 3, display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <BarcodeOutlined style={{ fontSize: 10 }} />{r.equipment_number}
+                        <div style={{ color: tone('orange').fg, fontSize: 13, fontFamily: 'monospace', marginBottom: 3, display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <BarcodeOutlined style={{ fontSize: 13 }} />{r.equipment_number}
                         </div>
                       )}
                       {/* หอผู้ป่วย/หน่วยงานของผู้แจ้ง — เด่นกว่าแถวอื่น ช่างรู้ทันทีว่าต้องไปที่ไหน */}
                       {r.submajor_name?.trim() && (
                         <div data-testid="kanban-ward" title="หอผู้ป่วย / หน่วยงานผู้แจ้ง" style={{
-                          color: '#0ea5e9', fontSize: 11, fontWeight: 600, display: 'flex', alignItems: 'flex-start', gap: 4,
+                          color: tone('blue').fg, fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'flex-start', gap: 4,
                           marginBottom: 3, lineHeight: 1.35,
                         }}>
-                          <MedicineBoxOutlined style={{ fontSize: 11, marginTop: 2 }} />{r.submajor_name.trim()}
+                          <MedicineBoxOutlined style={{ fontSize: 14, marginTop: 2 }} />{r.submajor_name.trim()}
                         </div>
                       )}
                       {/* Row 4: location */}
                       {r.location && (
-                        <div style={{ color: 'var(--app-text-2)', fontSize: 10, display: 'flex', alignItems: 'center', gap: 4, marginBottom: 3 }}>
-                          <EnvironmentOutlined style={{ fontSize: 10 }} />{r.location}
+                        <div style={{ color: 'var(--app-text-2)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 4, marginBottom: 3 }}>
+                          <EnvironmentOutlined style={{ fontSize: 13 }} />{r.location}
                         </div>
                       )}
                       {/* Row 5: requester + dept */}
                       {r.created_by_name && (
-                        <div style={{ color: 'var(--app-text)', fontSize: 10, display: 'flex', alignItems: 'center', gap: 4, marginBottom: 1 }}>
-                          <UserOutlined style={{ fontSize: 10 }} />{r.created_by_name}
+                        <div style={{ color: 'var(--app-text)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 4, marginBottom: 1 }}>
+                          <UserOutlined style={{ fontSize: 13 }} />{r.created_by_name}
                         </div>
                       )}
                       {r.major_name && (
-                        <div style={{ color: 'var(--app-text-3)', fontSize: 10, marginLeft: 14, marginBottom: 5 }}>{r.major_name}</div>
+                        <div style={{ color: 'var(--app-text-3)', fontSize: 13, marginLeft: 14, marginBottom: 5 }}>{r.major_name}</div>
                       )}
                       {/* วันเวลาที่ส่งคำขอ */}
                       {fmtDateTime(r.created_at) && (
-                        <div style={{ color: 'var(--app-text-3)', fontSize: 10, display: 'flex', alignItems: 'center', gap: 4, marginBottom: 5 }}>
-                          <ClockCircleOutlined style={{ fontSize: 10 }} />
+                        <div style={{ color: 'var(--app-text-3)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 4, marginBottom: 5 }}>
+                          <ClockCircleOutlined style={{ fontSize: 13 }} />
                           <span>ส่งคำขอ {fmtDateTime(r.created_at)}</span>
                         </div>
                       )}
                       {/* Row 6: category */}
                       {r.problem_category_name && (
                         <div style={{ marginBottom: 4 }}>
-                          <Tag style={{
-                            margin: 0, fontSize: 10, padding: '0 5px', lineHeight: '16px',
-                            color: catColor, borderColor: catColor + '55', background: 'transparent',
-                          }}>
-                            {r.problem_category_name}
-                          </Tag>
+                          <Pill tone={categoryTone(r.problem_category_name)}>{r.problem_category_name}</Pill>
                         </div>
                       )}
                       {/* Row 7: symptom */}
-                      <div style={{ color: 'var(--app-text-2)', fontSize: 10, marginBottom: 5, lineHeight: 1.45, fontStyle: 'italic' }}>
+                      <div style={{ color: 'var(--app-text)', fontSize: 14, marginBottom: 5, lineHeight: 1.5 }}>
                         “{r.problem_description.length > 60 ? r.problem_description.slice(0, 60) + '…' : r.problem_description}”
                       </div>
                       {/* เส้นคั่น — แยกข้อมูลคำร้องออกจากส่วนงานของช่าง (ลำดับเดียวกับหน้า manage) */}
                       {r.assigned_to_name && (
                         <>
                           <div style={{ borderTop: '1px dashed var(--app-border-strong)', margin: '6px 0 7px' }} />
-                          <div style={{ color: '#10b981', fontSize: 10, fontWeight: 600, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
-                            <ToolOutlined style={{ fontSize: 9 }} />{r.assigned_to_name}
+                          <div style={{ color: tone('green').fg, fontSize: 13, fontWeight: 600, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
+                            <ToolOutlined style={{ fontSize: 12 }} />{r.assigned_to_name}
                           </div>
                         </>
                       )}
                       {/* ความเร่งด่วนที่ช่างประเมิน */}
                       {r.technician_priority_name && (() => {
-                        const dot = PRIORITY_DOT[r.technician_priority_name] ?? 'var(--app-text-2)'
+                        const dot = tone(priorityTone(r.technician_priority_name)).bd
                         return (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 6, fontSize: 10 }}>
-                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: dot, boxShadow: `0 0 5px ${dot}99`, flexShrink: 0 }} />
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 6, fontSize: 13 }}>
+                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: dot, flexShrink: 0 }} />
                             <span style={{ color: 'var(--app-text-3)' }}>ช่างประเมิน:</span>
                             <span style={{ color: 'var(--app-text)', fontWeight: 600 }}>{r.technician_priority_name}</span>
                           </div>
@@ -504,8 +469,8 @@ export default function RepairKanbanView({
                         if (!prNo) return null
                         return (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 4, flexWrap: 'wrap' }}>
-                            <span style={{ color: 'var(--app-text-3)', fontSize: 10 }}>เลขที่ PR</span>
-                            <code style={{ color: '#ea580c', fontSize: 10, background: 'rgba(249,115,22,0.14)', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>
+                            <span style={{ color: 'var(--app-text-3)', fontSize: 13 }}>เลขที่ PR</span>
+                            <code style={{ color: tone('orange').fg, fontSize: 13, background: tone('orange').bg, padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>
                               {prNo}
                             </code>
                           </div>
@@ -516,7 +481,7 @@ export default function RepairKanbanView({
                         const cardSteps = stepsFor(r.process_status_id)
                         const sel = info.prTaskSteps ?? []
                         const isPo = r.process_status_id === 7
-                        const accent = isPo ? '#0d9488' : '#f97316'
+                        const ac = tone(isPo ? 'teal' : 'orange')
                         // PO นับจากสถานะพัสดุเท่านั้น: issued → 'อนุมัติ PR แล้ว', request_receive_date → 'อนุมัติ PO แล้ว'
                         let done: Set<number>
                         if (isPo) {
@@ -531,14 +496,14 @@ export default function RepairKanbanView({
                         }
                         return (
                           <div style={{
-                            marginBottom: 6, fontSize: 10,
-                            padding: '5px 7px', borderRadius: 6, background: `${accent}14`, border: `1px solid ${accent}33`,
+                            marginBottom: 6, fontSize: 13,
+                            padding: '5px 7px', borderRadius: 6, background: ac.bg, border: `1px solid ${ac.bd}`,
                           }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 3 }}>
-                              <ToolOutlined style={{ fontSize: 10, color: accent }} />
-                              <span style={{ color: 'var(--app-text-2)' }}>
+                              <ToolOutlined style={{ fontSize: 13, color: ac.fg }} />
+                              <span style={{ color: 'var(--app-text)' }}>
                                 ความคืบหน้างาน{' '}
-                                <span style={{ color: accent, fontWeight: 700 }}>{done.size}/{cardSteps.length} ขั้น</span>
+                                <span style={{ color: ac.fg, fontWeight: 700 }}>{done.size}/{cardSteps.length} ขั้น</span>
                               </span>
                             </div>
                             {cardSteps.map(s => {
@@ -548,30 +513,30 @@ export default function RepairKanbanView({
                               return (
                                 <div key={s.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 4, lineHeight: 1.5 }}>
                                   {notFound
-                                    ? <CloseCircleOutlined style={{ fontSize: 10, marginTop: 1, color: '#ef4444' }} />
-                                    : <CheckSquareOutlined style={{ fontSize: 10, marginTop: 1, color: checked ? '#22c55e' : 'var(--app-text-3)' }} />}
-                                  <span style={{ color: notFound ? 'var(--app-text-2)' : (checked ? 'var(--app-text)' : 'var(--app-text-3)') }}>
+                                    ? <CloseCircleOutlined style={{ fontSize: 13, marginTop: 1, color: tone('red').fg }} />
+                                    : <CheckSquareOutlined style={{ fontSize: 13, marginTop: 1, color: checked ? tone('green').fg : 'var(--app-text)' }} />}
+                                  <span style={{ color: notFound ? 'var(--app-text)' : (checked ? 'var(--app-text)' : 'var(--app-text)') }}>
                                     {s.name_th}
-                                    {notFound && <span style={{ color: '#ef4444', marginLeft: 4 }}>· ไม่พบข้อมูล</span>}
+                                    {notFound && <span style={{ color: tone('red').fg, marginLeft: 4 }}>· ไม่พบข้อมูล</span>}
                                     {isPo && s.step_code === 'pr_approved' && (() => {
                                       const prNo = info.prNumber ?? info.prStatus?.requestNo
                                       return (
                                         <>
-                                          {prNo && <span style={{ marginLeft: 4 }}>เลขที่ <code style={{ color: '#fb923c', fontSize: 10 }}>{prNo}</code></span>}
+                                          {prNo && <span style={{ marginLeft: 4 }}>เลขที่ <code style={{ color: tone('orange').fg, fontSize: 13 }}>{prNo}</code></span>}
                                           {info.prStatus?.issued && info.prStatus.approveDate && (
-                                            <span style={{ color: '#22c55e', marginLeft: 4 }}>· อนุมัติวันที่ {fmtDate(info.prStatus.approveDate)}</span>
+                                            <span style={{ color: tone('green').fg, marginLeft: 4 }}>· อนุมัติวันที่ {fmtDate(info.prStatus.approveDate)}</span>
                                           )}
                                           {info.prStatus?.found && !info.prStatus.issued && (
-                                            <span style={{ color: '#eab308', marginLeft: 4 }}>· รออนุมัติพัสดุ</span>
+                                            <span style={{ color: tone('amber').fg, marginLeft: 4 }}>· รออนุมัติพัสดุ</span>
                                           )}
                                         </>
                                       )
                                     })()}
                                     {isPo && s.step_code === 'po_approved' && info.prStatus?.poApproveDate && (
                                       <>
-                                        <span style={{ color: '#22c55e', marginLeft: 4 }}>· อนุมัติ PO วันที่ {fmtDate(info.prStatus.poApproveDate)}</span>
+                                        <span style={{ color: tone('green').fg, marginLeft: 4 }}>· อนุมัติ PO วันที่ {fmtDate(info.prStatus.poApproveDate)}</span>
                                         {info.prStatus.paidStatusName && (
-                                          <span style={{ color: '#38bdf8', marginLeft: 4 }}>· {info.prStatus.paidStatusName}</span>
+                                          <span style={{ color: tone('blue').fg, marginLeft: 4 }}>· {info.prStatus.paidStatusName}</span>
                                         )}
                                       </>
                                     )}
@@ -580,8 +545,8 @@ export default function RepairKanbanView({
                               )
                             })}
                             {info.prTaskNote && (
-                              <div style={{ marginTop: 4, paddingTop: 4, borderTop: `1px dashed ${accent}33`, color: 'var(--app-text-2)', lineHeight: 1.5 }}>
-                                <span style={{ color: 'var(--app-text-3)' }}>หมายเหตุ: </span>{info.prTaskNote}
+                              <div style={{ marginTop: 4, paddingTop: 4, borderTop: `1px dashed ${ac.bd}`, color: 'var(--app-text)', lineHeight: 1.5 }}>
+                                <span style={{ color: 'var(--app-text)' }}>หมายเหตุ: </span>{info.prTaskNote}
                               </div>
                             )}
                           </div>
@@ -589,20 +554,20 @@ export default function RepairKanbanView({
                       })()}
                       {/* Badge สถานะย่อย — แยกให้เห็นว่างานค้างอยู่ขั้นไหน */}
                       {r.process_status_id === 3 && !info.prNumber && (
-                        <Tag color="orange" style={{ fontSize: 10, marginBottom: 6 }}>อยู่ขั้นออกใบ PR — รออะไหล่</Tag>
+                        <div style={{ marginBottom: 6 }}><Pill tone="orange">อยู่ขั้นออกใบ PR — รออะไหล่</Pill></div>
                       )}
                       {r.process_status_id === 6 && (
-                        <Tag color="purple" style={{ fontSize: 10, marginBottom: 6 }}>รอหัวหน้า IT</Tag>
+                        <div style={{ marginBottom: 6 }}><Pill tone="violet">รอหัวหน้า IT</Pill></div>
                       )}
                       {r.process_status_id === 9 && (
-                        <Tag color="magenta" style={{ fontSize: 10, marginBottom: 6 }}>หัวหน้า IT อนุมัติแล้ว — รอหัวหน้าภารกิจ</Tag>
+                        <div style={{ marginBottom: 6 }}><Pill tone="pink">หัวหน้า IT อนุมัติแล้ว — รอหัวหน้าภารกิจ</Pill></div>
                       )}
                       {r.process_status_id === 11 && (
-                        <Tag color="cyan" style={{ fontSize: 10, marginBottom: 6 }}>อนุมัติซื้อทดแทนแล้ว</Tag>
+                        <div style={{ marginBottom: 6 }}><Pill tone="cyan">อนุมัติซื้อทดแทนแล้ว</Pill></div>
                       )}
                       {/* สิทธิ์ดูอย่างเดียว — ไม่มีปุ่มจัดการ มีแค่ดูรายละเอียด */}
                       <Button size="small" block icon={<InfoCircleOutlined />}
-                        style={{ fontSize: 11, marginTop: 4 }}
+                        style={{ fontSize: 14, marginTop: 4 }}
                         onClick={(e) => { e.stopPropagation(); onDetail?.(r) }}>
                         รายละเอียด
                       </Button>
