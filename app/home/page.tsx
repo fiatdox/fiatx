@@ -18,7 +18,7 @@ import {
   FaUmbrellaBeach, FaUserClock, FaChevronLeft, FaChevronRight,
   FaCalendarAlt, FaWrench, FaCar, FaUserTie, FaUsers, FaTachometerAlt,
   FaIdCard, FaShieldAlt, FaGift, FaWarehouse, FaClipboardList, FaMicrochip, FaChartLine,
-  FaUsersCog, FaLock, FaHistory, FaPlaneDeparture,
+  FaUsersCog, FaLock, FaHistory, FaPlaneDeparture, FaCode,
 } from 'react-icons/fa'
 import { useRouter } from 'next/navigation'
 import Navbar from '../components/Navbar'
@@ -26,6 +26,8 @@ import HrPopup from '../components/HrPopup'
 import { canSeeMenu, normalizeRoles, isRouteEnabled, SALARY_ID_ROLES } from '../lib/menuAccess'
 import { useServerMenuAccess } from '../lib/useMenuAccess'
 import { SkBlock } from '../components/Skeleton'
+import hs from './home.module.css'
+import { HomeMenu, type ShortcutGroup } from './HomeMenu'
 import { LicenseNoField, fetchLicenseRule, needsLicense, type LicenseRule } from '../components/LicenseNoField'
 import { ConsentBox, fetchConsentTerm, type ConsentTerm } from '../components/UserConsent'
 import dayjs from 'dayjs'
@@ -78,22 +80,6 @@ const ICON_MAP: Record<string, React.ReactNode> = {
 // กฎสิทธิ์ส่วนกลางอยู่ที่ app/lib/menuAccess.ts (ชุดเดียวกับเมนูหลักใน Navbar)
 // ไทล์ที่ route ยังไม่มีกฎในไฟล์นั้น กำหนด roles เพิ่มได้ที่ตัวไทล์เอง
 
-interface Shortcut {
-  key: string          // route ปลายทาง (หรือ USER_REQUEST_KEY = เปิด drawer ขอรหัส)
-  icon: React.ReactNode
-  label: string
-  color: string
-  roles?: string[]     // สิทธิ์เฉพาะของไทล์นี้ — ไม่ระบุ = ยึดตาม menuAccess
-  supervisor?: boolean // ต้องถูกแต่งตั้งเป็นหัวหน้าหน่วย (ถามจาก backend)
-}
-
-interface ShortcutGroup {
-  key: string
-  title: string
-  hint: string
-  items: Shortcut[]
-}
-
 const ADMIN_ROLES = ['ADMIN', 'CHIEF_GROUP_IT']
 
 const SHORTCUT_GROUPS: ShortcutGroup[] = [
@@ -103,16 +89,17 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
     hint: 'ใช้ได้ทุกคน',
     items: [
       // หน้าแรกระบบการลา (ข่าว / ระเบียบ / ลิงก์ยื่นคำขอลา) — เปิดได้แม้ปิดหน้าอื่นของระบบการลา (/account/modules)
-      { key: '/hr/leave', icon: <FaCalendarAlt />, label: 'ระบบลา', color: '#059669' },
-      { key: '/information-technology/maintenance', icon: <FaDesktop />, label: 'แจ้งซ่อมคอมพิวเตอร์', color: '#7c3aed' },
-      { key: '/general/maintenance-request', icon: <FaWrench />, label: 'แจ้งซ่อมบำรุงทั่วไป', color: '#006a5a' },
-      { key: '/general/medical-equipment-repair', icon: <FaBriefcaseMedical />, label: 'แจ้งซ่อมเครื่องมือแพทย์', color: '#0891b2' },
-      { key: '/general/vehicle/request', icon: <FaCar />, label: 'ขอใช้รถราชการ', color: '#dc2626' },
-      { key: '/hss/hrd/official-travel/request', icon: <FaPlaneDeparture />, label: 'ขออนุมัติไปราชการ', color: '#6366f1' },
-      { key: '/general/room-booking', icon: <FaBed />, label: 'ขอห้องพักเจ้าหน้าที่', color: '#d97706' },
-      { key: '/accounting/salary', icon: <FaMoneyCheckAlt />, label: 'สลิปเงินเดือน', color: '#22c55e' },
-      { key: USER_REQUEST_KEY, icon: <FaKey />, label: 'ขอรหัสผู้ใช้งาน HOSxP ฯลฯ', color: '#2563eb' },
-      { key: '/medical-data/statistics-request', icon: <FaHospital />, label: 'ขอข้อมูลทางการแพทย์', color: '#ec4899' },
+      { key: '/hr/leave', icon: <FaCalendarAlt />, label: 'ระบบลา', desc: 'ยื่นลา ยกเลิกลา ดูวันลาคงเหลือ', color: '#059669' },
+      { key: '/information-technology/maintenance', icon: <FaDesktop />, label: 'แจ้งซ่อมคอมพิวเตอร์', desc: 'คอม ปริ้นเตอร์ เน็ต โปรแกรม และติดตามงาน', color: '#7c3aed' },
+      { key: '/general/maintenance-request', icon: <FaWrench />, label: 'แจ้งซ่อมบำรุงทั่วไป', desc: 'ไฟฟ้า ประปา แอร์ อาคารสถานที่', color: '#006a5a' },
+      { key: '/general/medical-equipment-repair', icon: <FaBriefcaseMedical />, label: 'แจ้งซ่อมเครื่องมือแพทย์', desc: 'ส่งซ่อมและติดตามสถานะเครื่องมือแพทย์', color: '#0891b2' },
+      { key: '/general/vehicle/request', icon: <FaCar />, label: 'ขอใช้รถราชการ', desc: 'จองรถราชการพร้อมพนักงานขับ', color: '#dc2626' },
+      { key: '/hss/hrd/official-travel/request', icon: <FaPlaneDeparture />, label: 'ขออนุมัติไปราชการ', desc: 'ขออนุมัติเดินทางและเคลียร์ค่าใช้จ่าย', color: '#6366f1' },
+      { key: '/general/room-booking', icon: <FaBed />, label: 'ขอห้องพักเจ้าหน้าที่', desc: 'ยื่นคำขอห้องพักเจ้าหน้าที่', color: '#d97706' },
+      { key: '/accounting/salary', icon: <FaMoneyCheckAlt />, label: 'สลิปเงินเดือน', desc: 'ดูและดาวน์โหลดสลิปเงินเดือน', color: '#22c55e' },
+      { key: USER_REQUEST_KEY, icon: <FaKey />, label: 'ขอรหัสผู้ใช้งาน HOSxP ฯลฯ', desc: 'HOSxP ระบบพัสดุ Wi-Fi และระบบอื่น', color: '#2563eb' },
+      { key: '/information-technology/dev-request', icon: <FaCode />, label: 'ขอพัฒนาระบบ', desc: 'ขอระบบใหม่ ปรับปรุงระบบ หรือรายงาน พร้อมแนบเอกสาร', color: '#0f766e' },
+      { key: '/medical-data/statistics-request', icon: <FaHospital />, label: 'ขอข้อมูลทางการแพทย์', desc: 'ขอข้อมูลสถิติจากระบบโรงพยาบาล', color: '#ec4899' },
     ],
   },
   {
@@ -120,12 +107,14 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: 'งานที่ต้องดำเนินการ',
     hint: 'ตามหน้าที่ที่ได้รับมอบหมาย',
     items: [
-      { key: '/hr/leave/approval', icon: <FaUserTie />, label: 'อนุมัติคำขอลา', color: '#0ea5e9', supervisor: true },
-      { key: '/information-technology/maintenance/manage', icon: <FaWrench />, label: 'จัดการงานซ่อมคอมพิวเตอร์', color: '#7c3aed' },
-      { key: '/general/assets/donation-request', icon: <FaGift />, label: 'ขอรับบริจาคครุภัณฑ์', color: '#f43f5e' },
-      { key: '/general/assets/donation-review', icon: <FaUserShield />, label: 'พิจารณาอนุมัติบริจาค', color: '#8b5cf6' },
-      { key: '/general/assets/donation-registration', icon: <FaWarehouse />, label: 'ขึ้นทะเบียนครุภัณฑ์บริจาค', color: '#0d9488' },
-      { key: '/medical-data/statistics-review', icon: <FaClipboardList />, label: 'ตรวจสอบคำขอข้อมูลสถิติ', color: '#ec4899' },
+      { key: '/hr/leave/approval', icon: <FaUserTie />, label: 'อนุมัติคำขอลา', desc: 'พิจารณาคำขอลาของบุคลากรในหน่วย', color: '#0ea5e9', supervisor: true },
+      { key: '/information-technology/maintenance/manage', icon: <FaWrench />, label: 'จัดการงานซ่อมคอมพิวเตอร์', desc: 'รับงาน มอบหมาย และปิดงานซ่อม', color: '#7c3aed' },
+      { key: '/information-technology/dev-request/manage', icon: <FaCode />, label: 'จัดการคำขอพัฒนาระบบ', desc: 'พิจารณา มอบหมาย และติดตามงานพัฒนา', color: '#0f766e' },
+      { key: '/information-technology/dev-request/report', icon: <FaChartLine />, label: 'รายงานภาระงานพัฒนาระบบ', desc: 'ภาระงานผู้พัฒนาและความคืบหน้าโปรแกรม', color: '#0f766e' },
+      { key: '/general/assets/donation-request', icon: <FaGift />, label: 'ขอรับบริจาคครุภัณฑ์', desc: 'ยื่นขอรับบริจาคครุภัณฑ์', color: '#f43f5e' },
+      { key: '/general/assets/donation-review', icon: <FaUserShield />, label: 'พิจารณาอนุมัติบริจาค', desc: 'พิจารณาคำขอรับบริจาคครุภัณฑ์', color: '#8b5cf6' },
+      { key: '/general/assets/donation-registration', icon: <FaWarehouse />, label: 'ขึ้นทะเบียนครุภัณฑ์บริจาค', desc: 'ลงทะเบียนครุภัณฑ์ที่ได้รับบริจาค', color: '#0d9488' },
+      { key: '/medical-data/statistics-review', icon: <FaClipboardList />, label: 'ตรวจสอบคำขอข้อมูลสถิติ', desc: 'ตรวจและอนุมัติคำขอข้อมูล', color: '#ec4899' },
     ],
   },
   {
@@ -133,22 +122,22 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: 'เครื่องมือผู้ดูแล',
     hint: 'เฉพาะผู้ดูแลระบบ / หัวหน้างาน',
     items: [
-      { key: '/hr/dashboard', icon: <FaTachometerAlt />, label: 'Dashboard ทรัพยากรบุคคล', color: '#0ea5e9', roles: ['ADMIN', 'HR'] },
-      { key: '/hr/leave/status', icon: <FaClipboardList />, label: 'สรุปการลาตามปีงบประมาณ', color: '#10b981', roles: ['ADMIN', 'HR'] },
-      { key: '/hr/leave/staff-history', icon: <FaHistory />, label: 'ประวัติการลาเจ้าหน้าที่', color: '#0d9488' },
-      { key: '/hr/leave/dashboard', icon: <FaTachometerAlt />, label: 'Dashboard วิเคราะห์การลา', color: '#6366f1', roles: ['ADMIN', 'HR'] },
-      { key: '/hr/users', icon: <FaUsers />, label: 'ทะเบียนบุคลากร', color: '#0891b2', roles: ['ADMIN', 'HR', 'IT_STAFF'] },
-      { key: '/hr/leave/policy', icon: <FaClipboardList />, label: 'กำหนดสิทธิ์การลา', color: '#f59e0b' },
-      { key: '/hr/leave/balance', icon: <FaUmbrellaBeach />, label: 'วันลาสะสม', color: '#14b8a6' },
-      { key: '/hr/leave/balance-audit', icon: <FaClipboardList />, label: 'ตรวจแก้วันลาสะสม', color: '#047857' },
-      { key: '/hr/leave/balance-transfer', icon: <FaClipboardList />, label: 'ตรวจสอบการโอนยอดวันลาสะสม', color: '#0e7490' },
-      { key: '/accounting/salary-ids', icon: <FaIdCard />, label: 'เลขที่เงินเดือนบุคลากร', color: '#22c55e', roles: SALARY_ID_ROLES },
+      { key: '/hr/dashboard', icon: <FaTachometerAlt />, label: 'Dashboard ทรัพยากรบุคคล', desc: 'ภาพรวมกำลังคนของโรงพยาบาล', color: '#0ea5e9', roles: ['ADMIN', 'HR'] },
+      { key: '/hr/leave/status', icon: <FaClipboardList />, label: 'สรุปการลาตามปีงบประมาณ', desc: 'สรุปวันลาทุกคนตามปีงบประมาณ', color: '#10b981', roles: ['ADMIN', 'HR'] },
+      { key: '/hr/leave/staff-history', icon: <FaHistory />, label: 'ประวัติการลาเจ้าหน้าที่', desc: 'ค้นประวัติการลารายบุคคล', color: '#0d9488' },
+      { key: '/hr/leave/dashboard', icon: <FaTachometerAlt />, label: 'Dashboard วิเคราะห์การลา', desc: 'วิเคราะห์แนวโน้มการลา', color: '#6366f1', roles: ['ADMIN', 'HR'] },
+      { key: '/hr/users', icon: <FaUsers />, label: 'ทะเบียนบุคลากร', desc: 'ข้อมูล ตำแหน่ง และรูปบุคลากร', color: '#0891b2', roles: ['ADMIN', 'HR', 'IT_STAFF'] },
+      { key: '/hr/leave/policy', icon: <FaClipboardList />, label: 'กำหนดสิทธิ์การลา', desc: 'ตั้งค่าสิทธิ์วันลาแต่ละประเภท', color: '#f59e0b' },
+      { key: '/hr/leave/balance', icon: <FaUmbrellaBeach />, label: 'วันลาสะสม', desc: 'วันลาพักผ่อนสะสมรายบุคคล', color: '#14b8a6' },
+      { key: '/hr/leave/balance-audit', icon: <FaClipboardList />, label: 'ตรวจแก้วันลาสะสม', desc: 'ตรวจและแก้ไขยอดวันลาสะสม', color: '#047857' },
+      { key: '/hr/leave/balance-transfer', icon: <FaClipboardList />, label: 'ตรวจสอบการโอนยอดวันลาสะสม', desc: 'ตรวจยอดยกมาปีงบประมาณใหม่', color: '#0e7490' },
+      { key: '/accounting/salary-ids', icon: <FaIdCard />, label: 'เลขที่เงินเดือนบุคลากร', desc: 'จัดการเลขที่เงินเดือน', color: '#22c55e', roles: SALARY_ID_ROLES },
       // เจ้าหน้าที่ IT ทุกระดับ / ผอ. — สิทธิ์ตาม menuAccess (role + MENU_DIRECTOR_ALSO)
-      { key: '/information-technology/executive-dashboard', icon: <FaChartLine />, label: 'Dashboard ความเสี่ยงและทรัพย์สิน IT', color: '#0f766e' },
-      { key: '/information-technology/hait', icon: <FaMicrochip />, label: 'ภาพรวม HAIT', color: '#6366f1' },
-      { key: '/account/user-credentials', icon: <FaLock />, label: 'จัดการบัญชีผู้ใช้บุคลากร', color: '#64748b', roles: ['ADMIN', 'IT_STAFF'] },
-      { key: '/account/roles', icon: <FaUsersCog />, label: 'จัดการสิทธิ์การใช้งาน', color: '#a855f7', roles: ADMIN_ROLES },
-      { key: '/account/mfa', icon: <FaShieldAlt />, label: 'ยืนยันตัวตนสองชั้น (MFA)', color: '#ef4444', roles: ['ADMIN'] },
+      { key: '/information-technology/executive-dashboard', icon: <FaChartLine />, label: 'Dashboard ความเสี่ยงและทรัพย์สิน IT', desc: 'ภาพรวมความเสี่ยงและทรัพย์สิน IT', color: '#0f766e' },
+      { key: '/information-technology/hait', icon: <FaMicrochip />, label: 'ภาพรวม HAIT', desc: 'ความคืบหน้าเอกสาร HAIT รายหัวข้อ', color: '#6366f1' },
+      { key: '/account/user-credentials', icon: <FaLock />, label: 'จัดการบัญชีผู้ใช้บุคลากร', desc: 'รีเซ็ตรหัสและสถานะบัญชีผู้ใช้', color: '#64748b', roles: ['ADMIN', 'IT_STAFF'] },
+      { key: '/account/roles', icon: <FaUsersCog />, label: 'จัดการสิทธิ์การใช้งาน', desc: 'กำหนดสิทธิ์ตามบทบาทผู้ใช้', color: '#a855f7', roles: ADMIN_ROLES },
+      { key: '/account/mfa', icon: <FaShieldAlt />, label: 'ยืนยันตัวตนสองชั้น (MFA)', desc: 'ตั้งค่ายืนยันตัวตนสองชั้น', color: '#ef4444', roles: ['ADMIN'] },
     ],
   },
 ]
@@ -392,44 +381,20 @@ const PageContent = () => {
       <HrPopup />
       <div style={{ maxWidth: 1440, margin: '0 auto', padding: '24px 20px 48px' }}>
 
-        {/* ── Hero ── */}
-        <div
-          style={{
-            borderRadius: 20,
-            background: 'linear-gradient(135deg, #064e3b 0%, #065f46 40%, #047857 100%)',
-            padding: '28px 32px',
-            marginBottom: 24,
-            position: 'relative',
-            overflow: 'hidden',
-          }}
-        >
-          {/* decorative circles */}
-          <div style={{ position: 'absolute', top: -40, right: -40, width: 200, height: 200, borderRadius: '50%', background: 'rgba(255,255,255,0.04)' }} />
-          <div style={{ position: 'absolute', bottom: -60, right: 80, width: 160, height: 160, borderRadius: '50%', background: 'rgba(255,255,255,0.03)' }} />
-
-          <Row gutter={[24, 16]} align="middle">
-            <Col xs={24}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 12 }}>
-                <Avatar
-                  size={60}
-                  icon={<UserOutlined />}
-                  style={{ background: 'rgba(255,255,255,0.15)', border: '2px solid rgba(255,255,255,0.3)', flexShrink: 0 }}
-                />
-                <div>
-                  <div style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14, marginBottom: 2 }}>{greeting}</div>
-                  <Title level={3} style={{ color: '#fff', margin: 0, lineHeight: 1.2 }}>{user.name || '—'}</Title>
-                  <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 13 }}>
-                    {user.position}{user.position && user.department ? ' · ' : ''}{user.department}
-                  </Text>
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'rgba(255,255,255,0.55)', fontSize: 13 }}>
-                <CalendarOutlined />
-                <span>{currentTime ? <>{currentTime.format('วันdddd ที่ D MMMM BBBB')} &nbsp;|&nbsp; {currentTime.format('HH:mm น.')}</> : '\u00a0'}</span>
-              </div>
-            </Col>
-          </Row>
-        </div>
+        {/* ── ส่วนหัว: ทักทาย + ผู้ใช้ + วันเวลา ── */}
+        <section className={hs.hero} aria-label="ข้อมูลผู้ใช้งาน">
+          <div className={hs.hi}>
+            <span className={hs.avatar} aria-hidden><UserOutlined /></span>
+            <div style={{ minWidth: 0 }}>
+              <div className={hs.greet}>{greeting}</div>
+              <h1 className={hs.name}>{user.name || '—'}</h1>
+              <div className={hs.meta}>{user.position}{user.position && user.department ? ' · ' : ''}{user.department}</div>
+            </div>
+            <div className={hs.date}>
+              {currentTime ? <>{currentTime.format('วันdddd ที่ D MMMM BBBB')}<br />{currentTime.format('HH:mm น.')}</> : '\u00a0'}
+            </div>
+          </div>
+        </section>
 
         {/* ── ประกาศ / ข่าวสาร (carousel) ── */}
         {SHOW_ANNOUNCEMENT_BANNER && (
@@ -549,67 +514,24 @@ const PageContent = () => {
         </div>
         )}
 
-        {/* ── เมนูลัด (แสดงตามสิทธิ์) ── */}
+        {/* ── ทำบ่อย + เมนูทั้งหมด (แสดงตามสิทธิ์) ── */}
         {!visibleGroups && (
           <div style={{ marginBottom: 24 }} role="status" aria-busy="true">
-            <SkBlock w={140} h={13} style={{ marginBottom: 16 }} />
-            <Row gutter={[12, 12]}>
-              {Array.from({ length: 8 }, (_, i) => (
-                <Col xs={12} sm={8} md={6} lg={3} key={i}>
-                  <div className="sk-card" style={{ padding: '18px 8px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-                    <SkBlock w={48} h={48} r={12} />
-                    <SkBlock w="70%" h={11} />
-                  </div>
-                </Col>
+            <SkBlock w={140} h={16} style={{ marginBottom: 14 }} />
+            <div className={hs.quick}>
+              {Array.from({ length: 4 }, (_, i) => (
+                <div key={i} className="sk-card" style={{ padding: 16, display: 'flex', gap: 14, alignItems: 'center' }}>
+                  <SkBlock w={48} h={48} r={12} />
+                  <SkBlock w="60%" h={14} />
+                </div>
               ))}
-            </Row>
+            </div>
             <span className="sr-only">กำลังโหลดเมนู...</span>
           </div>
         )}
-        {visibleGroups?.map((g) => (
-          <div key={g.key} style={{ marginBottom: 24 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-              <Text style={{ color: 'var(--app-text-2)', fontSize: 13, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase' }}>
-                {g.title}
-              </Text>
-              <Tag style={{ margin: 0, borderRadius: 999, fontSize: 11, border: '1px solid var(--app-border)', background: 'transparent', color: 'var(--app-text-3)' }}>
-                {g.hint}
-              </Tag>
-            </div>
-            <Row gutter={[12, 12]}>
-              {g.items.map((a) => (
-                <Col xs={12} sm={8} md={6} lg={3} key={a.key}>
-                  <Card
-                    onClick={() => a.key === USER_REQUEST_KEY ? openRequest() : router.push(a.key)}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.boxShadow = `0 8px 24px ${a.color}55`
-                      e.currentTarget.style.borderColor = a.color
-                      e.currentTarget.style.transform = 'translateY(-2px)'
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.boxShadow = 'none'
-                      e.currentTarget.style.borderColor = 'var(--app-border)'
-                      e.currentTarget.style.transform = 'none'
-                    }}
-                    style={{ borderRadius: 14, border: '1px solid var(--app-border)', background: 'var(--app-surface)', cursor: 'pointer', textAlign: 'center', height: '100%', transition: 'box-shadow 0.2s, border-color 0.2s, transform 0.2s' }}
-                    styles={{ body: { padding: '18px 8px' } }}
-                  >
-                    <div
-                      style={{
-                        width: 48, height: 48, borderRadius: 12, margin: '0 auto 10px',
-                        background: `${a.color}20`, color: a.color,
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20,
-                      }}
-                    >
-                      {a.icon}
-                    </div>
-                    <Text style={{ fontSize: 12, fontWeight: 500, color: 'var(--app-text-2)', lineHeight: 1.3 }}>{a.label}</Text>
-                  </Card>
-                </Col>
-              ))}
-            </Row>
-          </div>
-        ))}
+        {visibleGroups && (
+          <HomeMenu groups={visibleGroups} onOpen={a => (a.key === USER_REQUEST_KEY ? openRequest() : router.push(a.key))} />
+        )}
 
         {/* ── สรุปวันลาของฉัน ── */}
         {SHOW_LEAVE_SUMMARY && (
