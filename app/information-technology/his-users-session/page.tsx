@@ -1,346 +1,200 @@
 'use client'
-import React, { useState, useMemo, useCallback, useEffect } from 'react'
-import {
-  ConfigProvider, App, theme, Table, Tag, Button, Input,
-  Typography, Space, Tooltip, Spin,
-} from 'antd'
-import Breadcrumb from '@/app/components/AppBreadcrumb'
+// HIS User Sessions — ใครล็อกอิน HOSxP อยู่บ้าง (ชื่อจริง ตำแหน่ง เครื่อง) และบังคับออกจากระบบ · เฉพาะเจ้าหน้าที่ IT
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { Alert, App, Button, ConfigProvider, Input, Table } from 'antd'
 import type { TableColumnsType } from 'antd'
-import {
-  HomeOutlined, LogoutOutlined, SearchOutlined,
-  ReloadOutlined, DeleteOutlined, DesktopOutlined,
-  DatabaseOutlined,
-} from '@ant-design/icons'
-import { FaUserClock, FaUserCheck } from 'react-icons/fa'
+import { DeleteOutlined, HomeOutlined, LogoutOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
+import { FaUserClock } from 'react-icons/fa'
 import Swal from 'sweetalert2'
+import Breadcrumb from '@/app/components/AppBreadcrumb'
 import Navbar from '@/app/components/Navbar'
-import { useThemeMode } from '@/app/components/ThemeProvider'
-
-const { Title, Text } = Typography
+import { AppThemeProvider, useThemeMode } from '@/app/components/ThemeProvider'
+import b from '@/app/components/board/board.module.css'
+import s from './his.module.css'
 
 interface OnlineUser {
   key: string
   onlineid: string | number
   kskloginname: string
   fullname: string | null
+  position: string | null
+  /** ชื่อในทะเบียนเจ้าหน้าที่ HIS เฉพาะเมื่อไม่ตรงกับชื่อของล็อกอิน */
+  registry_name: string | null
+  login_time: string | null   // YYYY-MM-DD HH:mm
   computername: string | null
   servername: string | null
   client_version: string | null
   department: string | null
 }
 
-
-// สีป้าย Version — กำหนดสีจริงเอง (พื้น/ขอบ/ตัวอักษร) ให้ชัดทั้งโหมด light/dark
-// เดิมใช้ preset ของ antd แล้วถูก token.colorText ทับ ทำให้ตัวอักษรกลายเป็นดำสนิทในโหมด light
-const VERSION_STYLE: Record<string, { c: string; bg: string; b: string }> = {
-  'v3.12.5': { c: '#16a34a', bg: 'rgba(34,197,94,0.14)',  b: 'rgba(34,197,94,0.45)' },
-  'v3.11.2': { c: '#d97706', bg: 'rgba(245,158,11,0.14)', b: 'rgba(245,158,11,0.45)' },
-  'v3.10.0': { c: '#dc2626', bg: 'rgba(239,68,68,0.14)',  b: 'rgba(239,68,68,0.45)' },
-}
-const versionStyle = (v: string) =>
-  VERSION_STYLE[v] ?? { c: 'var(--app-text-2)', bg: 'var(--app-bg)', b: 'var(--app-border-strong)' }
-
 // ข้อความจาก HIS ใส่ลง html ของ Swal ต้อง escape ก่อน
-const esc = (s: string | null | undefined) =>
-  String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!))
+const esc = (v: string | null | undefined) =>
+  String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!))
+const who = (u: OnlineUser) => `<b>${esc(u.fullname || u.kskloginname)}</b> (${esc(u.kskloginname)})`
+/** "2026-12-22 08:15" → 22/12/2569 08:15 น. */
+const fmtTime = (v: string | null) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})/.exec(v ?? '')
+  return m ? `${m[3]}/${m[2]}/${Number(m[1]) + 543} ${m[4]} น.` : '-'
+}
+const SWAL = { background: 'var(--app-surface)', color: 'var(--app-text)' }
+const by = (f: (u: OnlineUser) => string | null) => (x: OnlineUser, y: OnlineUser) => (f(x) ?? '').localeCompare(f(y) ?? '', 'th')
+
+const fetchSessions = async (): Promise<OnlineUser[]> => {
+  const res = await fetch('/api/v1/his/sessions', { cache: 'no-store' })
+  if (!res.ok) throw new Error(res.status === 403 ? 'หน้านี้สำหรับเจ้าหน้าที่งานคอมพิวเตอร์เท่านั้น' : 'โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่')
+  const data: Omit<OnlineUser, 'key'>[] = await res.json()
+  return data.map((d, i) => ({ ...d, key: String(d.onlineid ?? i) }))
+}
 
 const PageContent = () => {
   const { message } = App.useApp()
   const [users, setUsers] = useState<OnlineUser[]>([])
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [searchText, setSearchText] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  const filteredData = useMemo(() => {
-    if (!searchText) return users
-    const q = searchText.toLowerCase()
-    return users.filter(u =>
-      (u.kskloginname ?? '').toLowerCase().includes(q) ||
-      (u.fullname ?? '').toLowerCase().includes(q) ||
-      (u.computername ?? '').toLowerCase().includes(q) ||
-      (u.department ?? '').toLowerCase().includes(q) ||
-      (u.servername ?? '').toLowerCase().includes(q)
-    )
+  const load = useCallback(() => fetchSessions()
+    .then(x => { setUsers(x); setError(null) }, e => setError((e as Error).message))
+    .finally(() => setLoading(false)), [])
+  useEffect(() => { void load() }, [load])
+
+  const filtered = useMemo(() => {
+    const q = searchText.trim().toLowerCase()
+    if (!q) return users
+    return users.filter(u => [u.fullname, u.kskloginname, u.position, u.registry_name, u.computername, u.department, u.servername]
+      .some(v => (v ?? '').toLowerCase().includes(q)))
   }, [users, searchText])
 
-  const fetchSessions = useCallback(async () => {
+  const refresh = () => {
     setLoading(true)
-    try {
-      const res = await fetch('/api/v1/his/sessions')
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data: Omit<OnlineUser, 'key'>[] = await res.json()
-      setUsers(data.map((d, i) => ({ ...d, key: String(d.onlineid ?? i) })))
-    } catch (err) {
-      message.error('โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่')
-    } finally {
-      setLoading(false)
-    }
-  }, [message])
-
-  useEffect(() => { fetchSessions() }, [fetchSessions])
-
-  const handleClearSingle = (record: OnlineUser) => {
-    Swal.fire({
-      title: 'ยืนยันการ Clear Session',
-      html: `บังคับออกจากระบบ<br/><b>${esc(record.fullname || record.kskloginname)}</b>${record.fullname ? ` [${esc(record.kskloginname)}]` : ''} (${esc(record.computername)}) ใช่หรือไม่?`,
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonColor: '#dc2626',
-      cancelButtonColor: '#6b7280',
-      confirmButtonText: 'ยืนยัน Clear Session',
-      cancelButtonText: 'ยกเลิก',
-      background: 'var(--app-surface)',
-      color: 'var(--app-text)',
-    }).then(async result => {
-      if (!result.isConfirmed) return
-      await fetch(`/api/v1/his/sessions/${record.onlineid}`, { method: 'DELETE' })
-      setUsers(prev => prev.filter(u => u.key !== record.key))
-      setSelectedRowKeys(prev => prev.filter(k => k !== record.key))
-      Swal.fire({ title: 'Clear Session สำเร็จ', text: `${record.fullname || record.kskloginname} ออกจากระบบแล้ว`, icon: 'success', timer: 2000, showConfirmButton: false, background: 'var(--app-surface)', color: 'var(--app-text)' })
-    })
-  }
-
-  const handleClearSelected = () => {
-    if (selectedRowKeys.length === 0) { message.warning('กรุณาเลือกผู้ใช้งานก่อน'); return }
-    const selected = users.filter(u => selectedRowKeys.includes(u.key))
-    Swal.fire({
-      title: `ยืนยัน Clear Session (${selected.length} รายการ)`,
-      html: `<div style="text-align:left;max-height:160px;overflow-y:auto;background:#0f172a;padding:10px 14px;border-radius:8px;margin-top:8px;font-size:13px;">
-        ${selected.map(u => `<div style="padding:3px 0;color:#e2e8f0">• <b>${esc(u.kskloginname)}</b> ${esc(u.fullname)} &nbsp;<span style="color:#64748b">${esc(u.computername)}</span></div>`).join('')}
-      </div>`,
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonColor: '#dc2626',
-      cancelButtonColor: '#6b7280',
-      confirmButtonText: `Clear Session ${selected.length} รายการ`,
-      cancelButtonText: 'ยกเลิก',
-      background: 'var(--app-surface)',
-      color: 'var(--app-text)',
-    }).then(async result => {
-      if (!result.isConfirmed) return
-      await fetch('/api/v1/his/sessions', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ids: selected.map(u => u.onlineid) }),
-      })
-      setUsers(prev => prev.filter(u => !selectedRowKeys.includes(u.key)))
-      setSelectedRowKeys([])
-      Swal.fire({ title: 'สำเร็จ', text: `Clear Session ${selected.length} รายการแล้ว`, icon: 'success', timer: 2000, showConfirmButton: false, background: 'var(--app-surface)', color: 'var(--app-text)' })
-    })
-  }
-
-  const handleRefresh = () => {
-    setSearchText('')
     setSelectedRowKeys([])
-    fetchSessions()
+    void load()
   }
+
+  /** ยืนยัน → ลบ → เอาออกจากรายการเฉพาะเมื่อ backend ลบสำเร็จจริง */
+  const clear = async (list: OnlineUser[]) => {
+    const { isConfirmed } = await Swal.fire({
+      ...SWAL, icon: 'warning', showCancelButton: true,
+      title: list.length === 1 ? 'บังคับออกจากระบบ HIS?' : `บังคับออกจากระบบ HIS ${list.length} รายการ?`,
+      html: `<div style="text-align:left;max-height:240px;overflow-y:auto;border:1px solid #94a3b8;padding:10px 14px;border-radius:8px;font-size:15px;line-height:1.7">
+        ${list.map(u => `<div>${who(u)}<br/>เครื่อง ${esc(u.computername) || '-'} · ${esc(u.department) || '-'}</div>`).join('<hr style="margin:6px 0;border:0;border-top:1px solid #94a3b8"/>')}
+      </div><div style="margin-top:10px;font-size:14px">งานที่ผู้ใช้ยังไม่ได้บันทึกอาจหาย</div>`,
+      confirmButtonText: 'บังคับออก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#b91c1c', cancelButtonColor: '#475569', focusCancel: true,
+    })
+    if (!isConfirmed) return
+    try {
+      const res = list.length === 1
+        ? await fetch(`/api/v1/his/sessions/${encodeURIComponent(String(list[0].onlineid))}`, { method: 'DELETE' })
+        : await fetch('/api/v1/his/sessions', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: list.map(u => u.onlineid) }) })
+      // 404 = ผู้ใช้ออกจากระบบไปเองก่อนแล้ว
+      if (!res.ok && res.status !== 404) throw new Error()
+      const keys = new Set(list.map(u => u.key))
+      setUsers(prev => prev.filter(u => !keys.has(u.key)))
+      setSelectedRowKeys(prev => prev.filter(k => !keys.has(String(k))))
+      message.success(res.status === 404 ? 'ผู้ใช้ออกจากระบบไปก่อนแล้ว' : `บังคับออกจากระบบแล้ว ${list.length} รายการ`)
+    } catch {
+      void Swal.fire({ ...SWAL, icon: 'error', title: 'บังคับออกไม่สำเร็จ', text: 'ผู้ใช้ยังอยู่ในระบบ กรุณาลองใหม่', confirmButtonColor: '#475569' })
+    }
+  }
+
+  const selected = users.filter(u => selectedRowKeys.includes(u.key))
 
   const columns: TableColumnsType<OnlineUser> = [
     {
-      title: '#',
-      key: 'no',
-      width: 48,
-      align: 'center',
-      render: (_, __, i) => <Text style={{ color: 'var(--app-text-3)', fontSize: 12 }}>{i + 1}</Text>,
-    },
-    {
-      title: 'Login Name',
-      dataIndex: 'kskloginname',
-      key: 'kskloginname',
-      width: 160,
-      render: v => (
-        <Space size={8}>
-          <div style={{ width: 28, height: 28, borderRadius: 6, background: '#2e1065', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-            <FaUserCheck size={13} color="#a78bfa" />
-          </div>
-          <Text strong style={{ color: 'var(--app-text)', fontFamily: 'monospace', fontSize: 13 }}>{v}</Text>
-        </Space>
+      title: 'ผู้ใช้งาน', key: 'user', width: 340, sorter: by(u => u.fullname),
+      render: (_, u) => (
+        <>
+          <div className={s.name}>{u.fullname || 'ไม่พบชื่อใน HIS'}</div>
+          <div className={s.meta}><span className={s.login}>{u.kskloginname}</span>{u.position}</div>
+          {u.registry_name && <div className={s.diff}>ทะเบียนเจ้าหน้าที่ใช้ชื่อ {u.registry_name}</div>}
+        </>
       ),
     },
+    { title: 'แผนก', dataIndex: 'department', key: 'department', width: 210, sorter: by(u => u.department), render: v => <span className={s.main}>{v || '-'}</span> },
     {
-      title: 'ชื่อผู้ใช้งาน',
-      dataIndex: 'fullname',
-      key: 'fullname',
-      width: 200,
-      sorter: (a, b) => (a.fullname ?? '').localeCompare(b.fullname ?? '', 'th'),
-      render: v => v
-        ? <Text style={{ color: 'var(--app-text)' }}>{v}</Text>
-        : <Text style={{ color: 'var(--app-text-3)' }}>—</Text>,
+      title: 'เครื่อง', key: 'computer', width: 200, sorter: by(u => u.computername),
+      render: (_, u) => <><div className={s.main}>{u.computername || '-'}</div><div className={s.sub}>Server {u.servername || '-'}</div></>,
     },
+    { title: 'เข้าใช้เมื่อ', dataIndex: 'login_time', key: 'login_time', width: 175, sorter: by(u => u.login_time), render: v => <span className={s.main}>{fmtTime(v)}</span> },
+    { title: 'เวอร์ชัน', dataIndex: 'client_version', key: 'client_version', width: 130, render: v => <span className={s.sub}>{v || '-'}</span> },
     {
-      title: 'Computer',
-      dataIndex: 'computername',
-      key: 'computername',
-      width: 160,
-      render: v => (
-        <Space size={6}>
-          <DesktopOutlined style={{ color: 'var(--app-text-3)' }} />
-          <Text style={{ color: 'var(--app-text-2)', fontFamily: 'monospace', fontSize: 13 }}>{v}</Text>
-        </Space>
-      ),
-    },
-    {
-      title: 'Server',
-      dataIndex: 'servername',
-      key: 'servername',
-      width: 140,
-      render: v => (
-        <Space size={6}>
-          <DatabaseOutlined style={{ color: 'var(--app-text-3)' }} />
-          <Text style={{ color: '#7dd3fc', fontFamily: 'monospace', fontSize: 13 }}>{v}</Text>
-        </Space>
-      ),
-    },
-    {
-      title: 'Version',
-      dataIndex: 'client_version',
-      key: 'client_version',
-      width: 100,
-      align: 'center',
-      render: v => {
-        const s = versionStyle(v)
-        return <Tag style={{ fontFamily: 'monospace', fontWeight: 600, margin: 0, color: s.c, background: s.bg, borderColor: s.b }}>{v || '—'}</Tag>
-      },
-    },
-    {
-      title: 'แผนก',
-      dataIndex: 'department',
-      key: 'department',
-      render: v => <Text style={{ color: 'var(--app-text)' }}>{v}</Text>,
-    },
-    {
-      title: '',
-      key: 'action',
-      width: 95,
-      align: 'center',
-      render: (_, record) => (
-        <Tooltip title="บังคับออกจากระบบ">
-          <Button danger size="small" icon={<LogoutOutlined />} onClick={() => handleClearSingle(record)}>
-            Clear
-          </Button>
-        </Tooltip>
+      title: '', key: 'action', width: 130, align: 'center',
+      render: (_, u) => (
+        <Button danger type="primary" icon={<LogoutOutlined />} aria-label={`บังคับ ${u.fullname || u.kskloginname} ออกจากระบบ`} onClick={() => void clear([u])}>บังคับออก</Button>
       ),
     },
   ]
 
   return (
-    <div className="min-h-screen bg-app-bg text-app-text">
+    <div className={`min-h-screen bg-app-bg text-app-text ${s.page}`}>
       <Navbar />
-      <div className="p-6 md:p-8">
-
+      <main className="p-6 md:p-8" style={{ maxWidth: 1500, margin: '0 auto' }}>
         <Breadcrumb
-          className="mb-5"
+          className="mb-6"
           items={[
             { href: '/home', title: <><HomeOutlined /> หน้าหลัก</> },
-            { title: 'เทคโนโลยีสารสนเทศ' },
+            { title: 'งานคอมพิวเตอร์และเทคโนโลยีสารสนเทศ' },
             { title: 'HIS User Sessions' },
           ]}
         />
 
-        {/* Header */}
-        <div className="flex items-center gap-3 mb-6">
-          <FaUserClock size={26} color="#6B21A8" />
+        <section className={b.hero} aria-labelledby="his-title">
           <div>
-            <Title level={3} style={{ color: 'var(--app-text)', margin: 0 }}>HIS User Sessions</Title>
-            <Text style={{ color: 'var(--app-text-3)' }}>ผู้ใช้งานที่ Login อยู่ในระบบ HIS ขณะนี้</Text>
+            <h1 id="his-title" className={s.title} style={{ display: 'flex', alignItems: 'center', gap: 12 }}><FaUserClock /> HIS User Sessions</h1>
+            <p className={b.heroLead} style={{ marginBottom: 0 }}>ผู้ที่ล็อกอินระบบ HIS อยู่ขณะนี้ เลือกแล้วบังคับออกจากระบบได้</p>
           </div>
-        </div>
+          <div className={b.bigPct}>{loading && !users.length ? '–' : users.length}<small> ออนไลน์</small></div>
+        </section>
 
-        {/* Toolbar */}
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
+        <div className={s.toolbar}>
           <Input
-            prefix={<SearchOutlined style={{ color: 'var(--app-text-3)' }} />}
-            placeholder="ค้นหา login name, ชื่อ, computer, server, แผนก..."
-            value={searchText}
-            onChange={e => setSearchText(e.target.value)}
-            allowClear
-            style={{ width: 320 }}
+            className={s.search} size="large" allowClear prefix={<SearchOutlined />}
+            placeholder="ค้นหาชื่อ ล็อกอิน ตำแหน่ง แผนก หรือเครื่อง" aria-label="ค้นหาผู้ใช้งานออนไลน์"
+            value={searchText} onChange={e => setSearchText(e.target.value)}
           />
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-            <Button icon={<ReloadOutlined />} onClick={handleRefresh} loading={loading}>รีเฟรช</Button>
-            <Button
-              danger
-              icon={<DeleteOutlined />}
-              disabled={selectedRowKeys.length === 0}
-              onClick={handleClearSelected}
-            >
-              Clear Session{selectedRowKeys.length > 0 ? ` (${selectedRowKeys.length})` : ''}
-            </Button>
+          <span className={s.found}>{searchText.trim() ? `พบ ${filtered.length} รายการ` : ''}{selected.length ? `${searchText.trim() ? ' · ' : ''}เลือกแล้ว ${selected.length} รายการ` : ''}</span>
+          <div className={s.actions}>
+            {selected.length > 0 && <Button size="large" onClick={() => setSelectedRowKeys([])}>ยกเลิกการเลือก</Button>}
+            <Button size="large" icon={<ReloadOutlined />} onClick={refresh} loading={loading}>โหลดใหม่</Button>
+            {selected.length > 0 && <Button size="large" type="primary" danger icon={<DeleteOutlined />} onClick={() => void clear(selected)}>บังคับออกที่เลือก ({selected.length})</Button>}
           </div>
         </div>
 
-        {/* Selection banner */}
-        {selectedRowKeys.length > 0 && (
-          <div style={{ background: '#3b0764', border: '1px solid #6B21A8', borderRadius: 8, padding: '9px 16px', marginBottom: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={{ color: '#e9d5ff' }}>เลือกแล้ว <b>{selectedRowKeys.length}</b> รายการ</Text>
-            <Space size={8}>
-              <Button size="small" onClick={() => setSelectedRowKeys([])} style={{ borderColor: '#6B21A8', color: '#c4b5fd', background: 'transparent' }}>ยกเลิกการเลือก</Button>
-              <Button size="small" danger icon={<LogoutOutlined />} onClick={handleClearSelected}>Clear Session ที่เลือก</Button>
-            </Space>
-          </div>
-        )}
-
-        {/* Table */}
-        <Spin spinning={loading}>
-          <Table
-            rowSelection={{ type: 'checkbox', selectedRowKeys, onChange: setSelectedRowKeys }}
-            columns={columns}
-            dataSource={filteredData}
-            rowKey="key"
-            size="middle"
-            scroll={{ x: 1100 }}
-            pagination={{
-              pageSize: 15,
-              showSizeChanger: true,
-              showTotal: total => `Online ${total} รายการ`,
-            }}
-          />
-        </Spin>
-
-      </div>
+        {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 14 }} />}
+        <Table
+          className={s.table} rowKey="key" loading={loading} columns={columns} dataSource={filtered} scroll={{ x: 1240 }}
+          rowSelection={{ selectedRowKeys, onChange: setSelectedRowKeys, columnWidth: 60, getCheckboxProps: u => ({ title: `เลือก ${u.fullname || u.kskloginname}` }) }}
+          locale={{ emptyText: searchText.trim() ? 'ไม่พบผู้ใช้ตามคำค้น' : 'ไม่มีผู้ใช้ออนไลน์' }}
+          pagination={{ defaultPageSize: 15, showSizeChanger: true, showTotal: n => <span className={s.found}>ทั้งหมด {n} รายการ</span> }}
+        />
+      </main>
     </div>
   )
 }
 
 export default function HisUsersSessionPage() {
-  const { mode } = useThemeMode()
-  const isDark = mode === 'dark'
+  const isDark = useThemeMode().mode === 'dark'
   return (
-    <ConfigProvider
-      theme={{
-        algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
-        token: {
-          colorPrimary: '#6B21A8',
-          borderRadius: 8,
-          colorBgContainer: 'var(--app-surface)',
-          colorBgElevated: 'var(--app-elevated)',
-          colorBorder: 'var(--app-border-strong)',
-          colorText: 'var(--app-text)',
-          colorTextSecondary: 'var(--app-text-2)',
-        },
-        components: {
-          Table: {
-            headerBg: isDark ? '#2e1065' : '#f3e8ff',
-            headerColor: isDark ? '#c4b5fd' : '#6B21A8',
-            rowHoverBg: isDark ? '#293548' : '#faf5ff',
-            borderColor: 'var(--app-border)',
-            colorBgContainer: 'var(--app-surface)',
-            colorText: 'var(--app-text)',
+    <AppThemeProvider>
+      <ConfigProvider
+        theme={{
+          token: {
+            colorBorder: isDark ? '#94a3b8' : '#475569', lineWidth: 1.5, colorText: isDark ? '#f1f5f9' : '#0f172a',
+            colorTextPlaceholder: isDark ? '#cbd5e1' : '#475569', colorError: '#991b1b',
           },
-          Input: { colorBgContainer: 'var(--app-bg)', colorBorder: 'var(--app-border-strong)', colorText: 'var(--app-text)' },
-          Select: { colorBgContainer: 'var(--app-bg)', colorBorder: 'var(--app-border-strong)', colorText: 'var(--app-text)', optionSelectedBg: isDark ? '#4a1d96' : '#ede9fe' },
-          Button: { colorBgContainer: 'var(--app-surface)', colorBorder: 'var(--app-border-strong)', colorText: 'var(--app-text-2)' },
-          Pagination: { colorText: 'var(--app-text-2)', colorPrimary: '#6B21A8' },
-        },
-      }}
-    >
-      <App>
+          components: {
+            Breadcrumb: { itemColor: isDark ? '#cbd5e1' : '#334155', linkColor: isDark ? '#cbd5e1' : '#334155', separatorColor: isDark ? '#cbd5e1' : '#334155' },
+            Table: {
+              headerBg: isDark ? '#0f5c53' : '#00564a', headerColor: '#ffffff', headerSortActiveBg: isDark ? '#0c4b44' : '#003d34', headerSortHoverBg: isDark ? '#0c4b44' : '#003d34',
+              headerSplitColor: 'transparent', bodySortBg: 'transparent',
+            },
+            Pagination: isDark ? { itemActiveColor: '#5eead4', itemActiveColorHover: '#99f6e4' } : { itemActiveColor: '#00493e' },
+          },
+        }}
+      >
         <PageContent />
-        <style>{`
-          .ant-table-cell-fix-left, .ant-table-cell-fix-right { background: var(--app-surface) !important; }
-          .ant-table-tbody > tr.ant-table-row-selected > td { background: ${isDark ? '#2e1065' : '#f3e8ff'} !important; }
-        `}</style>
-      </App>
-    </ConfigProvider>
+      </ConfigProvider>
+    </AppThemeProvider>
   )
 }

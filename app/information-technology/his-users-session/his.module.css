@@ -1,0 +1,62 @@
+/* HIS User Sessions — ความคมชัดสูงสำหรับจอรุ่นเก่า: ตัวหนังสือเข้ม ช่องติ๊กและเส้นตารางเห็นชัดทั้งสองโหมด */
+.page {
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --line: #94a3b8;
+  --accent: #00564a;
+  --sel: #c5e6de;
+  --hover: #e3f2ee;
+  --stripe: #f3f7f9;
+}
+:global([data-theme="dark"]) .page {
+  --ink: #f1f5f9;
+  --ink-2: #cbd5e1;
+  --line: #475569;
+  --accent: #5eead4;
+  --sel: #14524b;
+  --hover: #243449;
+  --stripe: #1b2739;
+}
+
+.title { margin: 0; font-size: 28px; line-height: 1.35; font-weight: 800; color: #fff; }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 14px; }
+.search { flex: 1 1 320px; max-width: 460px; }
+.found { font-size: 15px; font-weight: 600; color: var(--ink); }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+
+/* ── ตาราง ── */
+.table { border: 2px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--app-surface); }
+.table :global(.ant-table-thead > tr > th) { font-size: 15px; font-weight: 700; }
+.table :global(.ant-table-tbody > tr > td) { border-bottom: 1px solid var(--line); color: var(--ink); }
+.table :global(.ant-table-tbody > tr:nth-child(even) > td) { background: var(--stripe); }
+.table :global(.ant-table-tbody > tr:hover > td) { background: var(--hover) !important; }
+.table :global(.ant-table-tbody > tr.ant-table-row-selected > td) { background: var(--sel) !important; }
+.table :global(.ant-pagination) { padding-inline: 16px; }
+
+/* ลูกศรเรียงลำดับบนหัวตารางสีเข้ม */
+.table :global(.ant-table-column-sorter) { color: rgba(255, 255, 255, .7); }
+.table :global(.ant-table-column-sorter .active) { color: #fde047; }
+
+/* ช่องติ๊ก: ใหญ่ขึ้น ขอบหนา 2px */
+.table :global(.ant-checkbox) { transform: scale(1.3); }
+.table :global(.ant-checkbox:not(.ant-checkbox-checked)),
+.table :global(.ant-checkbox:not(.ant-checkbox-checked) .ant-checkbox-inner) { border-color: var(--ink-2); border-width: 2px; }
+.table :global(.ant-table-thead .ant-checkbox:not(.ant-checkbox-checked)) { border-color: #fff; }
+.table :global(.ant-checkbox-checked) { outline: 2px solid var(--accent); outline-offset: 0; border-radius: 4px; }
+.table :global(.ant-table-thead .ant-checkbox-checked) { outline-color: #fff; }
+
+.name { font-size: 16px; font-weight: 700; line-height: 1.4; color: var(--ink); }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 3px; font-size: 14px; color: var(--ink-2); }
+.login { padding: 0 8px; border: 1.5px solid var(--accent); border-radius: 6px; font-weight: 700; color: var(--accent); }
+.diff { margin-top: 3px; font-size: 13px; font-weight: 600; color: #78350f; }
+:global([data-theme="dark"]) .diff { color: #fcd34d; }
+.main { font-size: 15px; font-weight: 600; color: var(--ink); }
+.sub { font-size: 14px; color: var(--ink-2); }
+
+@media (max-width: 640px) {
+  .title { font-size: 23px; }
+  .search { max-width: none; }
+  .actions { margin-left: 0; width: 100%; }
+  .actions > * { flex: 1; }
+}
