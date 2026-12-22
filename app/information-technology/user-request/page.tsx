@@ -1,5 +1,5 @@
 'use client'
-import { useState, useMemo, useCallback, useEffect, useRef, type ReactNode } from 'react'
+import { useState, useMemo, useCallback, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import Cookies from 'js-cookie'
 import {
   Table, Tag, Card, Typography, Button, Form, Input,
@@ -122,6 +122,15 @@ const statusConfig: Record<ReqStatus, { color: string; label: string }> = {
 const fullName = (u: SystemUser) =>
   u.employee_name?.trim() || `${u.pname ?? ''}${u.fname ?? ''} ${u.lname ?? ''}`.trim()
 
+// บทบาท IT จาก cookie login — server ไม่เห็น cookie นี้ จึงเริ่มที่ false แล้วอ่านจริงฝั่งเบราว์เซอร์ (กัน hydration ไม่ตรง)
+const noSubscribe = () => () => {}
+const readIsIt = () => {
+  try {
+    const roles = JSON.parse(Cookies.get('user_data') || '{}').roles
+    return Array.isArray(roles) && roles.some(x => IT_STAFF_ROLES.includes(String(x).toUpperCase()))
+  } catch { return false }
+}
+
 // 1234567890123 → 1-2345-67890-12-3 (แสดงผล · ปุ่มคัดลอกได้ตัวเลขล้วนไว้วางในระบบปลายทาง)
 const fmtCitizenId = (v: string) => v.replace(/^(\d)(\d{4})(\d{5})(\d{2})(\d)$/, '$1-$2-$3-$4-$5')
 const CitizenId = ({ user, loading }: { user: SystemUser | null; loading: boolean }) => {
@@ -174,13 +183,8 @@ const PageContent = () => {
     } catch { return '' }
   }, [])
 
-  // เลขบัตรประชาชนแสดงเฉพาะเจ้าหน้าที่ IT (หน้านี้ผู้ใช้ทั่วไปเปิดได้)
-  const canSeeCitizenId = useMemo(() => {
-    try {
-      const roles = JSON.parse(Cookies.get('user_data') || '{}').roles
-      return Array.isArray(roles) && roles.some(x => IT_STAFF_ROLES.includes(String(x).toUpperCase()))
-    } catch { return false }
-  }, [])
+  // เจ้าหน้าที่ IT: เห็นเลขบัตรประชาชน + ออกรหัส/ปฏิเสธ/ยกเลิกได้ (หน้านี้ผู้ใช้ทั่วไปเปิดดูได้ · backend ตรวจซ้ำ)
+  const isIt = useSyncExternalStore(noSubscribe, readIsIt, () => false)
 
   const [systems, setSystems] = useState<SystemOption[]>([])
   const [requests, setRequests] = useState<CredentialRequest[]>([])
@@ -679,7 +683,7 @@ const PageContent = () => {
     },
     {
       title: 'จัดการ', key: 'action', align: 'center' as const, width: 170,
-      render: (_: unknown, r: CredentialRequest) => r.status === 'pending' ? (
+      render: (_: unknown, r: CredentialRequest) => r.status === 'pending' && isIt ? (
         <Space size={4}>
           <Button size="small" type="primary" icon={<KeyOutlined />} onClick={() => openIssue(r)}>
             ออกรหัส
@@ -807,9 +811,9 @@ const PageContent = () => {
             </Title>
             <Text type="secondary">ออกบัญชีผู้ใช้ให้บุคลากร — ส่ง username / password ผ่านหมอพร้อม (ไม่บันทึกรหัสในระบบ)</Text>
           </div>
-          <Button type="primary" icon={<PlusOutlined />} size="large" style={gBtn('#7c3aed', '#a855f7')} className="transition-all duration-200 hover:-translate-y-px hover:brightness-110" onClick={openAdd}>
+          {isIt && <Button type="primary" icon={<PlusOutlined />} size="large" style={gBtn('#7c3aed', '#a855f7')} className="transition-all duration-200 hover:-translate-y-px hover:brightness-110" onClick={openAdd}>
             เพิ่ม (IT ออกรหัสเอง)
-          </Button>
+          </Button>}
         </div>
 
         <Tabs
@@ -921,7 +925,7 @@ const PageContent = () => {
                 </div>
               </div>
               <Descriptions column={1} size="small" styles={{ label: { width: 110 } }}>
-                {canSeeCitizenId && <Descriptions.Item label="เลขบัตร ปชช."><CitizenId user={requesterDetail} loading={requesterLoading} /></Descriptions.Item>}
+                {isIt && <Descriptions.Item label="เลขบัตร ปชช."><CitizenId user={requesterDetail} loading={requesterLoading} /></Descriptions.Item>}
                 <Descriptions.Item label="ระบบที่ขอ">{renderSystem(selected)}</Descriptions.Item>
                 {renderLicense(selected) && <Descriptions.Item label="เลขใบอนุญาต">{renderLicense(selected)}</Descriptions.Item>}
                 <Descriptions.Item label="แบบยินยอม">{renderConsent(selected)}</Descriptions.Item>
@@ -1036,7 +1040,7 @@ const PageContent = () => {
                 </div>
               </div>
               <Descriptions column={1} size="small" styles={{ label: { width: 110 } }}>
-                {canSeeCitizenId && <Descriptions.Item label="เลขบัตร ปชช."><CitizenId user={pickedUser} loading={pickedLoading} /></Descriptions.Item>}
+                {isIt && <Descriptions.Item label="เลขบัตร ปชช."><CitizenId user={pickedUser} loading={pickedLoading} /></Descriptions.Item>}
                 <Descriptions.Item label="ภารกิจ/สังกัด">{pickedUser.mission_name ?? '-'}</Descriptions.Item>
                 <Descriptions.Item label="กลุ่มงาน">{pickedUser.major_name ?? '-'}</Descriptions.Item>
                 <Descriptions.Item label="ตำแหน่ง">{pickedUser.position_name ?? '-'}</Descriptions.Item>
