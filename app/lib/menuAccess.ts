@@ -55,6 +55,9 @@ export const MENU_ROLE_REQUIREMENTS: Record<string, string[]> = {
   '/hr/dashboard': ['ADMIN', 'HR'],
   // งานซ่อมคอมพิวเตอร์ — หน้าจัดการ (เฉพาะเจ้าหน้าที่ IT)
   '/information-technology/maintenance/manage': IT_STAFF_ROLES,
+  // ขอพัฒนาระบบ — หน้าจัดการหลังบ้าน (เฉพาะเจ้าหน้าที่ IT · proxy.ts กั้น URL · backend requireRoles)
+  '/information-technology/dev-request/manage': IT_STAFF_ROLES,
+  '/information-technology/dev-request/report': IT_STAFF_ROLES,
   // HAIT — เครื่องมือภายในของงาน IT (เฉพาะเจ้าหน้าที่ IT)
   '/information-technology/hait': IT_STAFF_ROLES,
   '/information-technology/hait/sla': IT_STAFF_ROLES,

@@ -1,0 +1,116 @@
+/* รายงานภาระงานผู้พัฒนา + ความคืบหน้าโปรแกรม */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(120px, 1fr));
+  gap: 10px;
+  align-self: center;
+}
+.tile {
+  color: #fff;
+  background: rgba(255, 255, 255, .1);
+  border: 1px solid rgba(255, 255, 255, .22);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.tile b { display: block; font-size: 28px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tile span { font-size: 13px; opacity: .9; }
+.tileWarn { background: #dc2626; border-color: #fca5a5; }
+
+.section { margin-bottom: 32px; }
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.sectionTitle { margin: 0; font-size: 18px; font-weight: 700; color: var(--app-text); }
+.sectionHint { font-size: 13px; color: var(--app-text-2); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 14px; margin-left: auto; font-size: 13px; color: var(--app-text-2); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+/* ตารางภาระงานรายคน */
+.load {
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--app-surface, transparent);
+}
+.loadHead, .loadRow {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) minmax(160px, 1fr) 76px 92px 84px 92px;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 16px;
+}
+.loadHead {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--app-text-2);
+  border-bottom: 1px solid var(--app-border);
+}
+.loadHead > :nth-child(n+3), .loadRow > :nth-child(n+3) { text-align: right; }
+.loadRow {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--app-border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.loadRow:last-child { border-bottom: 0; }
+.loadRow:hover { background: color-mix(in srgb, #006a5a 7%, transparent); }
+.loadRow:focus-visible { outline: 2px solid #006a5a; outline-offset: -2px; }
+.loadRowOn { background: color-mix(in srgb, #006a5a 13%, transparent); box-shadow: inset 4px 0 0 #006a5a; }
+
+.who { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.whoSub { font-size: 12px; font-weight: 400; color: var(--app-text-3); }
+
+.stack {
+  display: flex;
+  gap: 2px;
+  height: 22px;
+  align-items: stretch;
+}
+.seg {
+  min-width: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.seg:first-child { border-radius: 4px 0 0 4px; }
+.seg:last-child { border-radius: 0 4px 4px 0; }
+.seg:only-child { border-radius: 4px; }
+.stackNone { font-size: 13px; color: var(--app-text-3); }
+
+.num { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--app-text); }
+.num small { font-size: 12px; font-weight: 500; color: var(--app-text-3); margin-left: 2px; }
+.numWarn { color: #dc2626; }
+.numMuted { color: var(--app-text-3); font-weight: 600; }
+
+.sub { font-size: 12px; color: var(--app-text-3); }
+.overdueTag { color: #dc2626; font-weight: 600; }
+
+@media (max-width: 860px) {
+  .loadHead { display: none; }
+  .loadRow {
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 8px 12px;
+  }
+  .loadRow > :nth-child(1), .loadRow > :nth-child(2) { grid-column: 1 / -1; }
+  .loadRow > :nth-child(n+3) { text-align: left; }
+  .loadRow > :nth-child(n+3)::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    color: var(--app-text-3);
+  }
+}

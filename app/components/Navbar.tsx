@@ -22,7 +22,7 @@ import {
   FaCalendarAlt, FaUserClock, FaBed, FaCar, FaTruck, FaWrench, FaBriefcaseMedical,
   FaChartBar, FaGraduationCap, FaPlaneDeparture, FaDesktop, FaUserShield, FaFileInvoiceDollar,
   FaUsers, FaUserTie, FaLock, FaUsersCog, FaBuilding, FaHospitalSymbol, FaMicrochip, FaCalculator, FaChartPie,
-  FaClipboardList, FaExclamationTriangle, FaTasks, FaNetworkWired,
+  FaClipboardList, FaExclamationTriangle, FaTasks, FaNetworkWired, FaCode,
   FaShoppingCart, FaFileAlt, FaTachometerAlt, FaHistory,
   FaWarehouse, FaExchangeAlt, FaQrcode, FaFileContract,
   FaCoins, FaGift, FaShieldAlt, FaIdCard, FaUserLock, FaToggleOn, FaBullhorn
@@ -292,6 +292,9 @@ const MENU_TREE: NavItem[] = [
       { key: '/information-technology/grant-charts', icon: <FaTasks />, label: 'แผนโครงการ IT (Gantt)' },
        { key: '/information-technology/user-request', icon: <FaUserShield />, label: 'ขอรหัสผู้ใช้งานระบบ' },
       { key: '/information-technology/lan-request', icon: <FaNetworkWired />, label: 'ขอติดตั้งจุด LAN' },
+      { key: '/information-technology/dev-request', icon: <FaCode />, label: 'ขอพัฒนาระบบ' },
+      { key: '/information-technology/dev-request/manage', icon: <FaTasks />, label: 'จัดการคำขอพัฒนาระบบ' },
+      { key: '/information-technology/dev-request/report', icon: <FaChartBar />, label: 'รายงานภาระงานพัฒนาระบบ' },
       { key: '/information-technology/his-users-session', icon: <FaUserClock />, label: 'ขอเคลียร์เซสชัน HIS ผู้ใช้ระบบ' },
     ]
   },
