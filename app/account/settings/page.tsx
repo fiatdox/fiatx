@@ -4,14 +4,14 @@ import Cookies from 'js-cookie'
 import {
   Card, Form, Input, Button, Typography,
   Row, Col, Tag, Space, Avatar, Divider, Tabs, Select, DatePicker, Switch, Alert,
-  Upload, Tooltip, Badge, Spin
+  Tooltip, Spin
 } from 'antd'
 import Breadcrumb from '@/app/components/AppBreadcrumb'
-import type { UploadProps } from 'antd'
+import { staffPhotoUrl } from '@/app/lib/staffPhoto'
 import {
   HomeOutlined, UserOutlined, IdcardOutlined, BankOutlined,
   SafetyCertificateOutlined, BellOutlined, EnvironmentOutlined,
-  EditOutlined, SaveOutlined, ReloadOutlined, CameraOutlined, InfoCircleOutlined,
+  EditOutlined, SaveOutlined, ReloadOutlined, InfoCircleOutlined,
   CheckCircleFilled, NumberOutlined, SolutionOutlined,
   CalendarOutlined, GlobalOutlined, ApartmentOutlined, ClockCircleOutlined, SignatureOutlined
 } from '@ant-design/icons'
@@ -44,6 +44,7 @@ interface UserInfo {
   user_status_name?: string
   salary_id?: number | null
   attendance_id?: number | null
+  photo_updated_at?: string | null
 }
 
 // ข้อมูลบัญชีธนาคารจากระบบเงินเดือน (dgpn_payroll) — อ่านอย่างเดียว
@@ -201,12 +202,6 @@ const SettingsContent = () => {
     })
   }
 
-  const uploadProps: UploadProps = {
-    name: 'avatar',
-    showUploadList: false,
-    beforeUpload: () => false,
-  }
-
   return (
     <div className="min-h-screen bg-app-bg text-app-text">
       <Navbar />
@@ -230,29 +225,16 @@ const SettingsContent = () => {
           }}
         >
           <div className="flex flex-col md:flex-row md:items-center gap-5">
-            <div className="relative">
-              <Badge
-                count={
-                  <Upload {...uploadProps}>
-                    <Tooltip title="เปลี่ยนรูปโปรไฟล์">
-                      <Button
-                        size="small"
-                        shape="circle"
-                        icon={<CameraOutlined />}
-                        type="primary"
-                      />
-                    </Tooltip>
-                  </Upload>
-                }
-                offset={[-8, 70]}
-              >
-                <Avatar
-                  size={84}
-                  icon={<UserOutlined />}
-                  style={{ backgroundColor: '#006a5a', fontSize: 36 }}
-                />
-              </Badge>
-            </div>
+            {/* รูปบุคลากร — งานทรัพยากรบุคคลเป็นผู้เพิ่ม/เปลี่ยนที่หน้าทะเบียนบุคลากร */}
+            <Tooltip title={info?.photo_updated_at ? 'รูปบุคลากร (จัดการโดยงานทรัพยากรบุคคล)' : 'ยังไม่มีรูป — ติดต่องานทรัพยากรบุคคลเพื่อเพิ่มรูป'}>
+              <Avatar
+                size={84}
+                icon={<UserOutlined />}
+                src={info ? staffPhotoUrl(info.id, info.photo_updated_at) : undefined}
+                alt="รูปบุคลากร"
+                style={{ backgroundColor: '#006a5a', fontSize: 36, flexShrink: 0 }}
+              />
+            </Tooltip>
             <div className="flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <Title level={3} style={{ margin: 0, color: 'var(--app-text)' }}>

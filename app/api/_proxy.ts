@@ -48,6 +48,21 @@ export async function proxy(
   return out
 }
 
+// ส่งไฟล์ภาพ/ไฟล์ไบนารีจาก backend ต่อให้เบราว์เซอร์ตรง ๆ (ใช้กับ <img src>) — ผิดพลาดคืนสถานะเดิมแบบไม่มีเนื้อหา
+export async function proxyBinary(req: NextRequest, path: string) {
+  const res = await fetch(`${BASE}${path}`, { headers: { ...clientHeaders(req), ...authHeader(req) } })
+  if (!res.ok) {
+    if (res.status !== 404) console.error(`[proxy] GET ${path} (binary) → ${res.status}`)
+    return new NextResponse(null, { status: res.status })
+  }
+  const headers: Record<string, string> = { 'X-Content-Type-Options': 'nosniff' }
+  for (const h of ['content-type', 'cache-control', 'content-length']) {
+    const v = res.headers.get(h)
+    if (v) headers[h] = v
+  }
+  return new NextResponse(res.body, { status: 200, headers })
+}
+
 export async function proxyForm(req: NextRequest, path: string) {
   const url = `${BASE}${path}`
   const contentType = req.headers.get('content-type') ?? ''

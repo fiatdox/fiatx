@@ -695,9 +695,13 @@ const Navbar: React.FC = () => {
               boxShadow: '0 0 24px rgba(16, 185, 129, 0.45)',
               marginBottom: 16,
             }}>
+              {/* รูปบุคลากรที่งาน HR เพิ่มไว้ — ยังไม่มีรูป (404) Avatar แสดงไอคอนแทนเอง
+                  เนื้อหาลิ้นชักสร้างตอนเปิดครั้งแรก จึงไม่ดึงรูปทุกครั้งที่โหลดหน้า */}
               <Avatar
                 size={80}
                 icon={<UserOutlined />}
+                src="/api/v1/users/me/photo"
+                alt="รูปบุคลากร"
                 style={{
                   backgroundColor: '#0f172a',
                   color: '#6ee7b7',

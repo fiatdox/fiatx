@@ -3,13 +3,14 @@ import { useState, useEffect, useCallback } from 'react'
 import {
   Table, Input, Button, Space, Card, Row, Col, Tag,
   Avatar, Drawer, Form, Select, Tooltip,
-  App, Typography, Badge, Spin, DatePicker, ConfigProvider, Popconfirm,
+  App, Typography, Badge, Spin, DatePicker, ConfigProvider, Popconfirm, Upload,
 } from 'antd'
 import Breadcrumb from '@/app/components/AppBreadcrumb'
 import {
   EditOutlined, SearchOutlined, UserOutlined, PlusOutlined,
   HomeOutlined, IdcardOutlined,
   ReloadOutlined, CheckCircleOutlined, CheckCircleFilled,
+  CameraOutlined, DeleteOutlined, UndoOutlined,
 } from '@ant-design/icons'
 import Cookies from 'js-cookie'
 import { FaUsersCog, FaUsers, FaFilter, FaFileExcel } from 'react-icons/fa'
@@ -22,6 +23,7 @@ import Navbar from '@/app/components/Navbar'
 import { AppThemeProvider } from '@/app/components/ThemeProvider'
 import { normalizeRoles } from '@/app/lib/menuAccess'
 import { typeTone } from '@/app/lib/staffTypeTone'
+import { staffPhotoUrl, fileToPhotoDataUrl, PHOTO_ACCEPT } from '@/app/lib/staffPhoto'
 
 dayjs.extend(buddhistEra)
 // วันที่แสดงเป็นปี พ.ศ. (BBBB) — ค่าที่ส่ง backend ยังเป็น ค.ศ. เพราะ format('YYYY-MM-DD') ตอนบันทึก
@@ -64,6 +66,7 @@ interface User {
   hospital_lc_pid?: number
   verified_at?: string | null
   verified_by_name?: string | null
+  photo_updated_at?: string | null
 }
 
 // ชื่อสถานะที่ถือว่า "ยังปฏิบัติงานอยู่" — สถานะอื่น (ลาออก/เกษียณ/โอนย้าย ฯลฯ) ต้องระบุวันสิ้นสุด
@@ -159,6 +162,35 @@ const PageContent = () => {
   }, [])
   const [verifyingId, setVerifyingId] = useState<number | null>(null)
 
+  // ── รูปบุคลากร — เพิ่ม/เปลี่ยน/ลบได้เฉพาะ ADMIN / HR (สิทธิ์เดียวกับการตรวจสอบ, backend ตรวจซ้ำ) ──
+  // เลือกรูป/กดลบในฟอร์มยังไม่ส่งทันที — บันทึกพร้อมข้อมูลตอนกด "บันทึก" (ปิดฟอร์มทิ้ง = ไม่เปลี่ยน)
+  const canEditPhoto = canVerify
+  const [photoDraft, setPhotoDraft] = useState<string | null>(null)   // data URL รูปใหม่ที่ยังไม่บันทึก
+  const [photoRemove, setPhotoRemove] = useState(false)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const resetPhotoDraft = () => { setPhotoDraft(null); setPhotoRemove(false) }
+  const pickPhoto = async (file?: File) => {
+    if (!file) return
+    setPhotoBusy(true)
+    try {
+      setPhotoDraft(await fileToPhotoDataUrl(file))
+      setPhotoRemove(false)
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : 'เปิดไฟล์รูปไม่ได้')
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
+  // ส่งรูปที่ค้างไว้ของบุคลากร id — คืนข้อความผิดพลาด หรือ null ถ้าสำเร็จ/ไม่มีอะไรต้องส่ง
+  const savePhotoDraft = async (id: number): Promise<string | null> => {
+    if (!photoDraft && !photoRemove) return null
+    const res = await fetch(`/api/v1/users/${id}/photo`, photoDraft
+      ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: photoDraft }) }
+      : { method: 'DELETE' })
+    const json = await res.json().catch(() => ({}))
+    return res.ok && json?.success ? null : (json?.message || 'บันทึกรูปไม่สำเร็จ')
+  }
+
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [editing, setEditing] = useState<User | null>(null)
   const [saving, setSaving] = useState(false)
@@ -206,6 +238,8 @@ const PageContent = () => {
 
   const handleEdit = useCallback((record: User) => {
     setEditing(record)
+    setPhotoDraft(null)
+    setPhotoRemove(false)
     setFilteredMajors([])
     setFilteredSubmajors([])
     form.setFieldsValue({
@@ -275,6 +309,7 @@ const PageContent = () => {
 
   const handleAdd = () => {
     setEditing(null)
+    resetPhotoDraft()
     form.resetFields()
     setFilteredMajors([])
     setFilteredSubmajors([])
@@ -338,18 +373,27 @@ const PageContent = () => {
           body: JSON.stringify(body),
         })
         message.success('แก้ไขข้อมูลสำเร็จ')
+        const photoErr = await savePhotoDraft(editing.id)
+        if (photoErr) message.warning(`บันทึกข้อมูลแล้ว แต่${photoErr}`)
       } else {
         // auto-set username/password = id_card for new users
         const idCard = values.id_card as string
         values.username = idCard
         values.password = idCard
-        await apiFetch('/api/users', {
+        const created = await apiFetch('/api/users', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(values),
         })
         message.success('เพิ่มผู้ใช้งานสำเร็จ')
+        // รูปต้องส่งหลังได้ id ของบุคลากรใหม่
+        const newId = Number(created?.data?.id)
+        if (photoDraft) {
+          const photoErr = newId ? await savePhotoDraft(newId) : 'ไม่ได้รับรหัสบุคลากรใหม่ จึงยังไม่ได้บันทึกรูป'
+          if (photoErr) message.warning(`เพิ่มบุคลากรแล้ว แต่${photoErr}`)
+        }
       }
+      resetPhotoDraft()
       setDrawerOpen(false)
       loadUsers()
     } catch {
@@ -504,7 +548,9 @@ const PageContent = () => {
         const hex = typeTone(nameIn(userTypes, u.user_type_id), u.user_type_id).hex
         return (
           <div className="flex items-center gap-3 py-1">
-            <Avatar size={40} icon={<UserOutlined />} style={{ backgroundColor: hex, boxShadow: `0 0 0 3px ${hex}33`, flexShrink: 0 }} />
+            <Avatar size={40} icon={<UserOutlined />} src={staffPhotoUrl(u.id, u.photo_updated_at)}
+              alt={`รูป ${u.fname} ${u.lname}`}
+              style={{ backgroundColor: hex, boxShadow: `0 0 0 3px ${hex}33`, flexShrink: 0 }} />
             <div className="min-w-0">
               <div className="font-semibold text-app-text text-[14px]">
                 {u.pname}{u.fname} {u.lname}
@@ -866,6 +912,53 @@ const PageContent = () => {
           }
         >
           <Form form={form} layout="vertical" requiredMark="optional">
+
+            {/* รูปบุคลากร — แสดงในโปรไฟล์ของเจ้าตัวและในทะเบียน */}
+            {(() => {
+              const current = photoRemove ? undefined : photoDraft ?? (editing ? staffPhotoUrl(editing.id, editing.photo_updated_at) : undefined)
+              const hasSaved = !!editing?.photo_updated_at
+              const dirty = !!photoDraft || photoRemove
+              return (
+                <div className="flex items-center gap-4 mb-5 p-3 rounded-xl" style={{ border: '1px solid var(--app-border)' }}>
+                  <Avatar size={96} shape="square" src={current} icon={<UserOutlined />}
+                    alt="รูปบุคลากร"
+                    style={{ borderRadius: 12, flexShrink: 0, backgroundColor: '#006a5a22', color: '#006a5a' }} />
+                  <div className="min-w-0">
+                    <div className="font-semibold text-app-text">รูปบุคลากร</div>
+                    <div className="text-xs text-app-text-2 mt-0.5 mb-2">
+                      {canEditPhoto
+                        ? 'JPG / PNG / WebP · ระบบย่อรูปให้อัตโนมัติ · แนะนำรูปหน้าตรงพื้นเรียบ'
+                        : 'เพิ่ม/เปลี่ยนรูปได้เฉพาะงานทรัพยากรบุคคล'}
+                    </div>
+                    {dirty && (
+                      <Tag color={photoRemove ? 'red' : 'blue'} style={{ marginBottom: 8 }}>
+                        {photoRemove ? 'จะลบรูปเมื่อกดบันทึก' : 'รูปใหม่ — จะบันทึกเมื่อกดบันทึก'}
+                      </Tag>
+                    )}
+                    {canEditPhoto && (
+                      <Space wrap size={6}>
+                        <Upload accept={PHOTO_ACCEPT} showUploadList={false} maxCount={1}
+                          beforeUpload={(f) => { void pickPhoto(f); return Upload.LIST_IGNORE }}>
+                          <Button size="small" icon={<CameraOutlined />} loading={photoBusy}>
+                            {current ? 'เปลี่ยนรูป' : 'เพิ่มรูป'}
+                          </Button>
+                        </Upload>
+                        {hasSaved && !photoRemove && (
+                          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => { setPhotoDraft(null); setPhotoRemove(true) }}>
+                            ลบรูป
+                          </Button>
+                        )}
+                        {dirty && (
+                          <Button size="small" type="text" icon={<UndoOutlined />} onClick={resetPhotoDraft}>
+                            ยกเลิก
+                          </Button>
+                        )}
+                      </Space>
+                    )}
+                  </div>
+                </div>
+              )
+            })()}
 
             <div className="text-xs font-semibold text-app-text-2 uppercase tracking-wider mb-3">ข้อมูลส่วนตัว</div>
             <Row gutter={12}>
