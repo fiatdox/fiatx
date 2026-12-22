@@ -1,10 +1,11 @@
-// Shared types + helpers for the medical-statistics-request module (client-side).
+// ชนิดข้อมูลและตัวช่วยของระบบขอข้อมูลสถิติทางการแพทย์
 import Cookies from 'js-cookie'
+import type { ToneName } from '@/app/components/repairTone'
 
-export const ACCENT = '#0d9488'
 export const HEAD_ROLES = ['CHIEF_GROUP_MEDSTAT', 'ADMIN']
+export const API = '/api/v1/medical-stat'
 
-export type StatStatus = 'pending' | 'processing' | 'delivered' | 'rejected'
+export type StatStatus = 'pending' | 'processing' | 'delivered' | 'rejected' | 'cancelled'
 
 export interface StatFile { id: number; kind: 'sample' | 'result'; stored_name: string; original_name: string; created_at: string }
 export interface RestrictedField { id: number; field_name: string; note?: string | null }
@@ -26,7 +27,6 @@ export interface StatRequest {
   format?: string | null
   urgency_id?: number | null
   urgency_name?: string | null
-  urgency_color?: string | null
   status: StatStatus
   review_type?: 'full' | 'partial' | null
   review_note?: string | null
@@ -38,10 +38,11 @@ export interface StatRequest {
   delivered_at?: string | null
   created_at: string
   updated_at: string
-  // detail-only
+  // เฉพาะหน้ารายละเอียด
   files?: StatFile[]
   restricted_fields?: RestrictedField[]
   history?: HistoryItem[]
+  can?: { review: boolean; deliver: boolean; cancel: boolean }
 }
 
 export interface PurposeCategory { id: number; name: string; description?: string }
@@ -49,42 +50,48 @@ export interface UrgencyLevel { id: number; code: string; name: string; color_he
 export interface StatMeta { purpose_categories: PurposeCategory[]; urgency_levels: UrgencyLevel[]; formats: string[] }
 export interface StatStaff { id: number; name: string; position_name?: string }
 
-export const STATUS_CONFIG: Record<StatStatus, { label: string; color: string; step: number }> = {
-  pending:    { label: 'รอตรวจสอบ (PDPA)', color: 'orange',     step: 1 },
-  processing: { label: 'กำลังจัดทำข้อมูล',  color: 'processing', step: 2 },
-  delivered:  { label: 'ส่งมอบแล้ว',        color: 'success',    step: 3 },
-  rejected:   { label: 'ไม่อนุมัติ',        color: 'error',      step: -1 },
+/** step = จำนวนขั้นที่ผ่านแล้ว (−1 = จบโดยไม่ส่งมอบ) */
+export const STATUS: Record<StatStatus, { label: string; tone: ToneName; step: number }> = {
+  pending:    { label: 'รอตรวจสอบ',     tone: 'amber', step: 1 },
+  processing: { label: 'กำลังจัดทำ',     tone: 'blue',  step: 3 },
+  delivered:  { label: 'ส่งมอบแล้ว',     tone: 'green', step: 4 },
+  rejected:   { label: 'ไม่อนุมัติ',     tone: 'red',   step: -1 },
+  cancelled:  { label: 'ผู้ขอยกเลิก',    tone: 'slate', step: -1 },
+}
+export const STEPS = ['ยื่นคำขอ', 'ตรวจสอบ PDPA', 'จัดทำข้อมูล', 'ส่งมอบ']
+
+export const SAMPLE_EXT = ['xlsx', 'xls', 'csv']
+export const RESULT_EXT = [...SAMPLE_EXT, 'pdf']
+export const accept = (ext: string[]) => ext.map(e => `.${e}`).join(',')
+/** กติกาเดียวกับ backend: ไม่เกิน 5 ไฟล์ รวมไม่เกิน 10MB */
+export const filesError = (files: File[], ext: string[]): string | null => {
+  if (files.length > 5) return 'แนบไฟล์ได้ไม่เกิน 5 ไฟล์'
+  const bad = files.find(f => !ext.includes(f.name.split('.').pop()?.toLowerCase() ?? ''))
+  if (bad) return `${bad.name}: รองรับเฉพาะ ${ext.join(', ')}`
+  return files.reduce((a, f) => a + f.size, 0) > 10 * 1024 * 1024 ? 'ไฟล์แนบรวมกันต้องไม่เกิน 10MB' : null
 }
 
-export const STEP_ITEMS = [
-  { title: 'ยื่นคำขอ' },
-  { title: 'ตรวจสอบ/อนุมัติ' },
-  { title: 'จัดทำข้อมูล' },
-  { title: 'ส่งมอบ' },
-]
-
-export const roles = (): string[] => {
+export const hasRole = (allowed: string[]) => {
   try {
-    const raw = Cookies.get('user_data')
-    if (!raw) return []
-    return (JSON.parse(raw).roles ?? []).map((r: string) => String(r).toUpperCase())
-  } catch { return [] }
-}
-export const hasRole = (allowed: string[]) => roles().some(r => allowed.map(a => a.toUpperCase()).includes(r))
-
-export const fmtDate = (s?: string | null) => {
-  if (!s) return '-'
-  const d = new Date(s)
-  return isNaN(d.getTime()) ? String(s) : d.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' })
-}
-export const fmtDateTime = (s?: string | null) => {
-  if (!s) return '-'
-  const d = new Date(s)
-  return isNaN(d.getTime()) ? String(s)
-    : d.toLocaleString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    const roles = JSON.parse(Cookies.get('user_data') || '{}').roles
+    return Array.isArray(roles) && roles.some(r => allowed.includes(String(r).toUpperCase()))
+  } catch { return false }
 }
 
-export async function apiGet<T = any>(url: string): Promise<T> {
-  const res = await fetch(url)
-  return res.json()
+export const fmtDate = (v?: string | null) => {
+  const d = v ? new Date(v) : null
+  return d && !isNaN(d.getTime()) ? d.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-'
 }
+export const fmtDateTime = (v?: string | null) => {
+  const d = v ? new Date(v) : null
+  return d && !isNaN(d.getTime()) ? `${fmtDate(v)} ${d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.` : '-'
+}
+
+/** เรียก API แล้วคืน data · ผิดพลาดโยน Error พร้อมข้อความจาก backend */
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API}${path}`, { cache: 'no-store', ...init })
+  const j = await res.json().catch(() => null)
+  if (!res.ok || !j?.success) throw new Error(j?.error?.message ?? j?.message ?? 'ทำรายการไม่สำเร็จ กรุณาลองใหม่')
+  return j.data as T
+}
+export const postJson = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })

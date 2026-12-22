@@ -1,279 +1,162 @@
 'use client'
-import { withBase } from '@/app/lib/basePath'
-import { useState, useEffect, useMemo, useCallback } from 'react'
-import {
-  Table, Tag, Card, Typography, Button, Drawer, Form, Input,
-  Select, Row, Col, Space, Alert, Steps, Timeline, DatePicker,
-  App, Upload, Spin, Empty,
-} from 'antd'
-import Breadcrumb from '@/app/components/AppBreadcrumb'
-import {
-  HomeOutlined, PlusOutlined, EyeOutlined, SearchOutlined,
-  CalendarOutlined, SendOutlined, UploadOutlined, PaperClipOutlined,
-  DownloadOutlined, MailOutlined,
-} from '@ant-design/icons'
-import { InfoCard, Field } from '../statUI'
-import type { UploadFile } from 'antd'
-import { FaChartBar } from 'react-icons/fa'
-import dayjs, { Dayjs } from 'dayjs'
-import Navbar from '@/app/components/Navbar'
-import { AppThemeProvider } from '@/app/components/ThemeProvider'
-import {
-  ACCENT, StatRequest, StatMeta, STATUS_CONFIG, STEP_ITEMS, fmtDate, fmtDateTime, apiGet,
-} from '../statShared'
+// ผู้ขอ: ยื่นคำขอข้อมูลสถิติ ติดตามสถานะ รับไฟล์ผลลัพธ์ ยกเลิก หรือยื่นใหม่จากคำขอเดิม
+import React, { useEffect, useState } from 'react'
+import { Alert, App, Button, DatePicker, Drawer, Form, Input, Popconfirm, Radio, Select, Upload, type UploadFile } from 'antd'
+import { CopyOutlined, FormOutlined, InboxOutlined, PlusOutlined, SendOutlined } from '@ant-design/icons'
+import dayjs, { type Dayjs } from 'dayjs'
+import s from '../med.module.css'
+import { RequestList, useRequests } from '../RequestList'
+import { FileList, History, MedShell, MedTheme, PdpaNotice, RequestInfo, StepBar, UrgencyPill } from '../statUI'
+import { SAMPLE_EXT, accept, api, filesError, fmtDate, type StatMeta, type StatRequest } from '../statShared'
 
-const { Title, Text } = Typography
-const { RangePicker } = DatePicker
+interface Values {
+  email: string; purpose_category_id: number; purpose_detail?: string; data_detail: string
+  period: [Dayjs, Dayjs]; format?: string; urgency_id?: number; sample_files?: UploadFile[]
+}
+const required = (label: React.ReactNode, { required: r }: { required: boolean }) => <>{label}{r ? <span className={s.req}>*</span> : <span style={{ marginLeft: 6, fontWeight: 400 }}>(ไม่บังคับ)</span>}</>
 
-const PageContent = () => {
-  const { message } = App.useApp()
-  const [meta, setMeta] = useState<StatMeta | null>(null)
-  const [requests, setRequests] = useState<StatRequest[]>([])
-  const [loading, setLoading] = useState(false)
-  const [search, setSearch] = useState('')
-  const [submitting, setSubmitting] = useState(false)
+function CreateDrawer({ open, from, meta, onClose, onDone }: { open: boolean; from: StatRequest | null; meta: StatMeta | null; onClose: () => void; onDone: () => void }) {
+  const { message, modal } = App.useApp()
+  const [form] = Form.useForm<Values>()
+  const [saving, setSaving] = useState(false)
 
-  const [formOpen, setFormOpen] = useState(false)
-  const [detailOpen, setDetailOpen] = useState(false)
-  const [selected, setSelected] = useState<StatRequest | null>(null)
-  const [detailLoading, setDetailLoading] = useState(false)
-  const [form] = Form.useForm()
-
-  const loadRequests = useCallback(async () => {
-    setLoading(true)
-    try {
-      const j = await apiGet('/api/v1/medical-stat?scope=mine')
-      if (j.success) setRequests(j.data ?? [])
-    } finally { setLoading(false) }
-  }, [])
-
-  useEffect(() => {
-    apiGet('/api/v1/medical-stat/meta').then(j => { if (j.success) setMeta(j.data) })
-    loadRequests()
-  }, [loadRequests])
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    if (!q) return requests
-    return requests.filter(r =>
-      r.request_no.toLowerCase().includes(q) ||
-      (r.purpose_detail ?? '').toLowerCase().includes(q) ||
-      (r.data_detail ?? '').toLowerCase().includes(q) ||
-      (r.purpose_category_name ?? '').toLowerCase().includes(q))
-  }, [requests, search])
-
-  const summary = useMemo(() => ({
-    pending: requests.filter(r => r.status === 'pending').length,
-    processing: requests.filter(r => r.status === 'processing').length,
-    delivered: requests.filter(r => r.status === 'delivered').length,
-    total: requests.length,
-  }), [requests])
-
-  const openDetail = async (r: StatRequest) => {
-    setSelected(r); setDetailOpen(true); setDetailLoading(true)
-    try {
-      const j = await apiGet(`/api/v1/medical-stat/${r.id}`)
-      if (j.success) setSelected(j.data)
-    } finally { setDetailLoading(false) }
-  }
-
-  const handleSubmit = async () => {
-    let values: any
-    try { values = await form.validateFields() } catch { return }
-    const fileList = (values.sample_files as UploadFile[] | undefined) ?? []
-    if (fileList.length < 1) { message.error('กรุณาแนบไฟล์ Excel ตัวอย่างอย่างน้อย 1 ไฟล์'); return }
-
+  const submit = async (v: Values) => {
+    const files = (v.sample_files ?? []).map(f => f.originFileObj as File)
     const fd = new FormData()
-    fd.append('email', values.email)
-    fd.append('purpose_category_id', String(values.purpose_category_id))
-    if (values.purpose_detail) fd.append('purpose_detail', values.purpose_detail)
-    fd.append('data_detail', values.data_detail)
-    if (values.format) fd.append('format', values.format)
-    if (values.urgency_id) fd.append('urgency_id', String(values.urgency_id))
-    const period = values.period as [Dayjs, Dayjs] | undefined
-    if (period?.[0] && period?.[1]) {
-      fd.append('period_from', period[0].format('YYYY-MM-DD'))
-      fd.append('period_to', period[1].format('YYYY-MM-DD'))
-    }
-    fileList.forEach(f => { if (f.originFileObj) fd.append('sample_files', f.originFileObj) })
-
-    setSubmitting(true)
+    fd.append('email', v.email.trim())
+    fd.append('purpose_category_id', String(v.purpose_category_id))
+    if (v.purpose_detail?.trim()) fd.append('purpose_detail', v.purpose_detail.trim())
+    fd.append('data_detail', v.data_detail.trim())
+    fd.append('period_from', v.period[0].format('YYYY-MM-DD'))
+    fd.append('period_to', v.period[1].format('YYYY-MM-DD'))
+    if (v.format) fd.append('format', v.format)
+    if (v.urgency_id) fd.append('urgency_id', String(v.urgency_id))
+    files.forEach(f => fd.append('sample_files', f))
+    setSaving(true)
     try {
-      const res = await fetch('/api/v1/medical-stat', { method: 'POST', body: fd })
-      const j = await res.json()
-      if (res.ok && j.success) {
-        message.success('ยื่นคำขอข้อมูลสถิติเรียบร้อยแล้ว')
-        form.resetFields(); setFormOpen(false); loadRequests()
-      } else {
-        message.error(j?.error?.message || 'ยื่นคำขอไม่สำเร็จ')
-      }
-    } catch { message.error('ยื่นคำขอไม่สำเร็จ') }
-    finally { setSubmitting(false) }
+      const r = await api<{ request_no: string }>('', { method: 'POST', body: fd })
+      message.success(`ยื่นคำขอ ${r.request_no} แล้ว`)
+      onDone()
+    } catch (e) {
+      message.error((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
   }
-
-  const urgencyOptions = (meta?.urgency_levels ?? []).map(u => ({
-    value: u.id,
-    label: <span><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 8, background: u.color_hex, marginRight: 8 }} />{u.name}</span>,
-  }))
-
-  const columns = [
-    { title: 'เลขที่คำขอ', dataIndex: 'request_no', key: 'request_no', width: 150, render: (v: string) => <Text style={{ color: ACCENT, fontWeight: 600 }}>{v}</Text> },
-    { title: 'วันที่ขอ', dataIndex: 'created_at', key: 'created_at', width: 110, render: fmtDate },
-    { title: 'จุดประสงค์', key: 'purpose', render: (_: unknown, r: StatRequest) => (
-      <div><Tag color={ACCENT}>{r.purpose_category_name ?? '-'}</Tag><div><Text style={{ fontSize: 12 }} type="secondary">{r.purpose_detail}</Text></div></div>
-    ) },
-    { title: 'ช่วงข้อมูล', key: 'period', width: 170, render: (_: unknown, r: StatRequest) => <Text style={{ fontSize: 12 }}>{fmtDate(r.period_from)} – {fmtDate(r.period_to)}</Text> },
-    { title: 'ความเร่งด่วน', key: 'urgency', width: 120, render: (_: unknown, r: StatRequest) => r.urgency_name ? <Tag color={r.urgency_color ?? undefined}>{r.urgency_name}</Tag> : '-' },
-    { title: 'สถานะ', dataIndex: 'status', key: 'status', width: 150, render: (v: StatRequest['status']) => <Tag color={STATUS_CONFIG[v].color}>{STATUS_CONFIG[v].label}</Tag> },
-    { title: '', key: 'action', align: 'center' as const, width: 110, render: (_: unknown, r: StatRequest) => <Button size="small" type="primary" icon={<EyeOutlined />} onClick={() => openDetail(r)}>ดู</Button> },
-  ]
-
-  const stepCurrent = (s: StatRequest['status']) => s === 'delivered' ? 4 : STATUS_CONFIG[s].step
+  const close = () => {
+    if (!form.isFieldsTouched()) return onClose()
+    modal.confirm({ title: 'ปิดโดยไม่ยื่นคำขอ?', content: 'ข้อมูลที่กรอกไว้จะหายไป', okText: 'ปิด', cancelText: 'กรอกต่อ', okButtonProps: { danger: true }, onOk: onClose })
+  }
 
   return (
-    <div className="min-h-screen bg-app-bg">
-      <Navbar />
-      <div className="p-6 md:p-8">
-        <Breadcrumb items={[
-          { href: '/home', title: <><HomeOutlined /> หน้าหลัก</> },
-          { title: 'งานข้อมูลทางการแพทย์' },
-          { title: 'ขอข้อมูลสถิติ' },
-        ]} className="mb-6" />
+    <Drawer
+      rootClassName={s.drawer} size={720} open={open} onClose={close} destroyOnHidden title={from ? `ยื่นใหม่จาก ${from.request_no}` : 'ยื่นคำขอข้อมูลสถิติ'}
+      footer={<div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}><Button size="large" onClick={close}>ยกเลิก</Button><Button size="large" type="primary" icon={<SendOutlined />} loading={saving} onClick={() => form.submit()}>ยื่นคำขอ</Button></div>}
+    >
+      <Form
+        form={form} layout="vertical" requiredMark={required} disabled={saving} onFinish={v => void submit(v)} scrollToFirstError
+        initialValues={{
+          format: from?.format ?? 'Excel (.xlsx)', urgency_id: from?.urgency_id ?? meta?.urgency_levels[0]?.id, email: from?.email ?? undefined,
+          purpose_category_id: from?.purpose_category_id ?? undefined, purpose_detail: from?.purpose_detail ?? undefined, data_detail: from?.data_detail ?? undefined,
+          period: from?.period_from && from.period_to ? [dayjs(from.period_from), dayjs(from.period_to)] : undefined,
+        }}
+      >
+        {from?.review_note && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="เหตุผลที่ไม่อนุมัติครั้งก่อน" description={from.review_note} />}
+        <Form.Item name="data_detail" label="ข้อมูลที่ต้องการ" rules={[{ required: true, whitespace: true, message: 'กรุณาระบุข้อมูลที่ต้องการ' }]} extra="ระบุรหัสโรค (ICD-10) การแยกกลุ่ม และเงื่อนไขให้ชัด จะได้ข้อมูลตรงและเร็วขึ้น">
+          <Input.TextArea autoSize={{ minRows: 3, maxRows: 10 }} maxLength={5000} placeholder="เช่น ผู้ป่วยเบาหวาน E10-E14 แยกรายเดือนและช่วงอายุ" />
+        </Form.Item>
+        <Form.Item name="period" label="ช่วงเวลาของข้อมูล" rules={[{ required: true, message: 'กรุณาเลือกช่วงเวลา' }]}>
+          <DatePicker.RangePicker
+            size="large" style={{ width: '100%' }} format="DD/MM/YYYY" placeholder={['ตั้งแต่', 'ถึง']}
+            presets={[0, 1, 2].map(n => { const y = dayjs().year() - (dayjs().month() >= 9 ? 0 : 1) - n; return { label: `ปีงบประมาณ ${y + 544}`, value: [dayjs(`${y}-10-01`), dayjs(`${y + 1}-09-30`)] as [Dayjs, Dayjs] } })}
+          />
+        </Form.Item>
+        <Form.Item name="purpose_category_id" label="นำไปใช้ทำอะไร" rules={[{ required: true, message: 'กรุณาเลือกจุดประสงค์' }]}>
+          <Select size="large" placeholder="เลือกจุดประสงค์" options={(meta?.purpose_categories ?? []).map(p => ({ value: p.id, label: p.name }))} />
+        </Form.Item>
+        <Form.Item name="purpose_detail" label="อธิบายจุดประสงค์เพิ่มเติม">
+          <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} maxLength={2000} placeholder="เช่น ประกอบงานวิจัยเรื่อง... หรือรายงาน KPI ไตรมาส 1" />
+        </Form.Item>
+        <Form.Item
+          name="sample_files" label="ไฟล์ตัวอย่างตารางที่ต้องการ" valuePropName="fileList" getValueFromEvent={(e: { fileList: UploadFile[] }) => e.fileList}
+          extra="1–5 ไฟล์ รวมไม่เกิน 10MB (Excel หรือ CSV) ใส่เฉพาะหัวตาราง ไม่ต้องใส่ข้อมูลผู้ป่วย"
+          rules={[
+            { required: true, message: 'กรุณาแนบไฟล์ตัวอย่างอย่างน้อย 1 ไฟล์' },
+            { validator: (_, l?: UploadFile[]) => { const e = filesError((l ?? []).map(f => f.originFileObj as File).filter(Boolean), SAMPLE_EXT); return e ? Promise.reject(new Error(e)) : Promise.resolve() } },
+          ]}
+        >
+          <Upload.Dragger multiple beforeUpload={() => false} accept={accept(SAMPLE_EXT)}>
+            <p style={{ margin: 0, fontSize: 28 }}><InboxOutlined /></p>
+            <p style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>กดเลือกไฟล์ หรือลากมาวางที่นี่</p>
+          </Upload.Dragger>
+        </Form.Item>
+        <Form.Item name="format" label="รูปแบบไฟล์ที่อยากได้">
+          <Select size="large" options={(meta?.formats ?? []).map(f => ({ value: f, label: f }))} />
+        </Form.Item>
+        <Form.Item name="urgency_id" label="ความเร่งด่วน">
+          <Radio.Group className={s.choices}>{(meta?.urgency_levels ?? []).map(u => <Radio key={u.id} value={u.id} className={s.choice}><UrgencyPill name={u.name} /></Radio>)}</Radio.Group>
+        </Form.Item>
+        <Form.Item name="email" label="อีเมลสำหรับรับข้อมูล" rules={[{ required: true, message: 'กรุณาระบุอีเมล' }, { type: 'email', message: 'รูปแบบอีเมลไม่ถูกต้อง' }]} extra="ถ้าเจ้าหน้าที่แนบไฟล์ผลลัพธ์ในระบบ ดาวน์โหลดจากหน้านี้ได้ด้วย">
+          <Input size="large" inputMode="email" placeholder="name@hospital.go.th" />
+        </Form.Item>
+      </Form>
+    </Drawer>
+  )
+}
 
-        <div className="mb-8 flex items-start justify-between flex-wrap gap-4">
-          <div>
-            <Title level={2} className="m-0" style={{ display: 'flex', alignItems: 'center', gap: 10, color: ACCENT }}><FaChartBar /> ขอข้อมูลสถิติ</Title>
-            <Text type="secondary">ยื่นคำขอข้อมูลสถิติทางการแพทย์ และติดตามสถานะคำขอของคุณ</Text>
-          </div>
-          <Button type="primary" icon={<PlusOutlined />} size="large" onClick={() => { form.resetFields(); setFormOpen(true) }}>ยื่นคำขอใหม่</Button>
-        </div>
+function Page() {
+  const { message } = App.useApp()
+  const data = useRequests('mine')
+  const [meta, setMeta] = useState<StatMeta | null>(null)
+  const [creating, setCreating] = useState<{ from: StatRequest | null } | null>(null)
+  useEffect(() => { api<StatMeta>('/meta').then(setMeta, () => message.error('โหลดตัวเลือกของแบบฟอร์มไม่สำเร็จ กรุณาโหลดหน้าใหม่')) }, [message])
 
-        <Row gutter={16} className="mb-6">
-          {[
-            { label: 'รอตรวจสอบ', count: summary.pending, color: '#f59e0b' },
-            { label: 'กำลังจัดทำ', count: summary.processing, color: ACCENT },
-            { label: 'ส่งมอบแล้ว', count: summary.delivered, color: '#10b981' },
-            { label: 'คำขอทั้งหมด', count: summary.total, color: '#0891b2' },
-          ].map((s, i) => (
-            <Col xs={12} md={6} key={i}>
-              <Card variant="borderless" className="rounded-xl text-center">
-                <div style={{ fontSize: 32, fontWeight: 700, color: s.color }}>{s.count}</div>
-                <Text type="secondary">{s.label}</Text>
-              </Card>
-            </Col>
-          ))}
-        </Row>
+  const cancel = async (r: StatRequest, close: () => void) => {
+    try {
+      await api(`/${r.id}/cancel`, { method: 'POST' })
+      message.success(`ยกเลิก ${r.request_no} แล้ว`)
+      close()
+      void data.reload()
+    } catch (e) { message.error((e as Error).message) }
+  }
 
-        <Card variant="borderless" className="rounded-xl">
-          <div className="mb-4" style={{ maxWidth: 380 }}>
-            <Input allowClear prefix={<SearchOutlined />} placeholder="ค้นหา เลขที่คำขอ / จุดประสงค์" value={search} onChange={e => setSearch(e.target.value)} />
-          </div>
-          <Table columns={columns} dataSource={filtered} rowKey="id" loading={loading} pagination={{ pageSize: 10 }} scroll={{ x: 1000 }}
-            locale={{ emptyText: <Empty description="ยังไม่มีคำขอของคุณ" /> }} />
-        </Card>
-      </div>
-
-      {/* ── ยื่นคำขอใหม่ ── */}
-      <Drawer title="ยื่นคำขอข้อมูลสถิติ" size="large" open={formOpen} onClose={() => setFormOpen(false)} styles={{ body: { paddingBottom: 80 } }}
-        extra={<Space><Button onClick={() => setFormOpen(false)}>ยกเลิก</Button><Button type="primary" icon={<SendOutlined />} loading={submitting} onClick={handleSubmit}>ยื่นคำขอ</Button></Space>}>
-        <Alert type="info" showIcon className="mb-4" title="ข้อมูลผู้ขอดึงจากบัญชีที่เข้าสู่ระบบโดยอัตโนมัติ" description="ไม่ต้องกรอกชื่อ-นามสกุล/หน่วยงาน — ระบบใช้ข้อมูลจากผู้ที่ล็อกอิน" />
-        <Form form={form} layout="vertical" requiredMark="optional" initialValues={{ format: 'Excel (.xlsx)' }}>
-          <Form.Item name="email" label={<span><MailOutlined className="mr-1" />อีเมลสำหรับรับข้อมูล</span>}
-            rules={[{ required: true, message: 'กรุณาระบุอีเมล' }, { type: 'email', message: 'รูปแบบอีเมลไม่ถูกต้อง' }]}
-            extra="ผู้ประมวลผลจะตอบกลับ/ส่งข้อมูลผ่านอีเมลนี้">
-            <Input placeholder="name@hospital.go.th" />
-          </Form.Item>
-          <Form.Item name="purpose_category_id" label="จุดประสงค์การขอข้อมูล (ประเภท)" rules={[{ required: true, message: 'กรุณาเลือกจุดประสงค์' }]}>
-            <Select placeholder="เลือกว่าจะนำข้อมูลไปทำอะไร" options={(meta?.purpose_categories ?? []).map(p => ({ value: p.id, label: p.name }))} />
-          </Form.Item>
-          <Form.Item name="purpose_detail" label="อธิบายจุดประสงค์เพิ่มเติม">
-            <Input.TextArea rows={2} placeholder="เช่น ประกอบงานวิจัยเรื่อง... / จัดทำรายงาน KPI ไตรมาส..." />
-          </Form.Item>
-          <Form.Item name="data_detail" label="รายละเอียดข้อมูลที่ขอ" rules={[{ required: true, message: 'กรุณาระบุรายละเอียดข้อมูลที่ขอ' }]}
-            extra="ระบุให้ชัด เช่น ต้องการข้อมูลอะไร รหัสโรค (ICD-10) แยกตามอะไร ช่วงอายุ ฯลฯ">
-            <Input.TextArea rows={3} placeholder="เช่น ผู้ป่วยเบาหวาน E10-E14 แยกรายเดือน/ช่วงอายุ เฉพาะเพศชาย..." />
-          </Form.Item>
-          <Row gutter={12}>
-            <Col xs={24} md={14}>
-              <Form.Item name="period" label="ช่วงเวลาข้อมูล" rules={[{ required: true, message: 'กรุณาระบุช่วงเวลา' }]}>
-                <RangePicker style={{ width: '100%' }} format="DD/MM/YYYY" placeholder={['ตั้งแต่', 'ถึง']} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={10}>
-              <Form.Item name="format" label="รูปแบบไฟล์ที่ต้องการรับ">
-                <Select options={(meta?.formats ?? []).map(f => ({ value: f, label: f }))} />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Form.Item name="urgency_id" label="ความเร่งด่วน">
-            <Select placeholder="เลือกระดับความเร่งด่วน" options={urgencyOptions} />
-          </Form.Item>
-          <Form.Item name="sample_files" label="ไฟล์ Excel ตัวอย่างข้อมูลที่ต้องการ (จำเป็น 1–5 ไฟล์)"
-            valuePropName="fileList" getValueFromEvent={(e) => (Array.isArray(e) ? e : e?.fileList)}
-            rules={[{ required: true, message: 'กรุณาแนบไฟล์ตัวอย่างอย่างน้อย 1 ไฟล์' }]}
-            extra="แนบไฟล์ตัวอย่างเพื่อให้เจ้าหน้าที่เห็นรูปแบบ/คอลัมน์ข้อมูลที่ต้องการ (สูงสุด 5 ไฟล์)">
-            <Upload maxCount={5} multiple beforeUpload={() => false} accept=".xlsx,.xls,.csv">
-              <Button icon={<UploadOutlined />}>เลือกไฟล์ตัวอย่าง</Button>
-            </Upload>
-          </Form.Item>
-        </Form>
-      </Drawer>
-
-      {/* ── รายละเอียดคำขอ ── */}
-      <Drawer title={<span>รายละเอียดคำขอ <Text type="secondary" style={{ fontSize: 12 }}>{selected?.request_no}</Text></span>}
-        size="large" open={detailOpen} onClose={() => setDetailOpen(false)} styles={{ body: { paddingBottom: 40 } }}>
-        {selected && (
-          <Spin spinning={detailLoading}>
-            <Steps current={stepCurrent(selected.status)} status={selected.status === 'rejected' ? 'error' : 'process'} items={STEP_ITEMS} size="small" className="mb-6" />
-            <InfoCard name={selected.requester_name} department={selected.requester_department}>
-              <Field label={<><MailOutlined /> อีเมลรับข้อมูล</>}>{selected.email}</Field>
-              <Field label={<><CalendarOutlined /> ช่วงข้อมูล</>}>{fmtDate(selected.period_from)} – {fmtDate(selected.period_to)}</Field>
-              <Field label="รูปแบบไฟล์">{selected.format}</Field>
-              <Field label="ความเร่งด่วน">{selected.urgency_name ? <Tag color={selected.urgency_color ?? undefined}>{selected.urgency_name}</Tag> : '-'}</Field>
-              {selected.assigned_to_name && <Field label="ผู้จัดทำ"><Text style={{ color: ACCENT, fontWeight: 600 }}>{selected.assigned_to_name}</Text></Field>}
-              <Field label="จุดประสงค์" full><Tag color={ACCENT}>{selected.purpose_category_name}</Tag> {selected.purpose_detail}</Field>
-              <Field label="รายละเอียดข้อมูลที่ขอ" full>{selected.data_detail}</Field>
-            </InfoCard>
-
-            {(selected.files ?? []).length > 0 && (
-              <div className="mb-4">
-                <Text strong><PaperClipOutlined /> ไฟล์แนบ</Text>
-                <div className="mt-2 flex flex-col gap-1">
-                  {(selected.files ?? []).map(f => (
-                    <a key={f.id} href={withBase(`/api/v1/medical-stat/${selected.id}/files/${f.id}`)}>
-                      <Tag color={f.kind === 'result' ? 'green' : 'blue'} icon={<DownloadOutlined />}>{f.kind === 'result' ? '[ผลลัพธ์] ' : ''}{f.original_name}</Tag>
-                    </a>
-                  ))}
-                </div>
-              </div>
+  return (
+    <MedShell
+      title="ขอข้อมูลสถิติ" icon={<FormOutlined />} lead="ยื่นคำขอข้อมูลสถิติทางการแพทย์ ติดตามสถานะ และรับไฟล์ผลลัพธ์ได้ที่หน้านี้"
+      side={<Button size="large" icon={<PlusOutlined />} className={s.cta} disabled={!meta} onClick={() => setCreating({ from: null })}>ยื่นคำขอใหม่</Button>}
+    >
+      <RequestList
+        data={data} statuses={['pending', 'processing', 'delivered', 'rejected']} initial="all" drawerTitle="คำขอ" emptyText="ยังไม่มีคำขอ กดยื่นคำขอใหม่เพื่อเริ่ม"
+        actionLabel={r => (r.status === 'delivered' ? 'รับข้อมูล' : 'ดูคำขอ')}
+        columns={[
+          { title: 'เลขที่ / วันที่ยื่น', dataIndex: 'request_no', width: 180, render: (v, r) => <><div className={s.no}>{v}</div><div className={s.sub}>{fmtDate(r.created_at)}</div></> },
+          { title: 'ข้อมูลที่ขอ', key: 'data', render: (_, r) => <><div className={`${s.strong} ${s.clamp}`}>{r.data_detail}</div><div className={s.sub}>{r.purpose_category_name}</div></> },
+          { title: 'ช่วงข้อมูล', key: 'period', width: 210, render: (_, r) => <>{fmtDate(r.period_from)}<div>ถึง {fmtDate(r.period_to)}</div></> },
+          { title: 'ความเร่งด่วน', dataIndex: 'urgency_name', width: 130, render: v => <UrgencyPill name={v} /> },
+        ]}
+        renderDetail={(r, close) => (
+          <>
+            <StepBar status={r.status} />
+            <FileList r={r} kind="result" title="ไฟล์ผลลัพธ์" />
+            <PdpaNotice r={r} />
+            <div style={{ height: 16 }} />
+            <RequestInfo r={r} />
+            <FileList r={r} kind="sample" title="ไฟล์ตัวอย่างที่แนบ" />
+            <History r={r} />
+            {r.can?.cancel && (
+              <Popconfirm title="ยกเลิกคำขอนี้?" description="ยกเลิกแล้วต้องยื่นใหม่" okText="ยกเลิกคำขอ" cancelText="ไม่" okButtonProps={{ danger: true }} onConfirm={() => cancel(r, close)}>
+                <Button danger block size="large">ยกเลิกคำขอ</Button>
+              </Popconfirm>
             )}
-
-            {(selected.restricted_fields ?? []).length > 0 && (
-              <Alert type="warning" showIcon className="mb-4" title="ฟิลด์ที่ถูกจำกัดตาม PDPA (ไม่ส่งให้)"
-                description={<Space wrap size={4}>{(selected.restricted_fields ?? []).map(r => <Tag key={r.id} color="red">{r.field_name}{r.note ? ` (${r.note})` : ''}</Tag>)}</Space>} />
-            )}
-
-            {selected.status === 'delivered' && <Alert type="success" showIcon className="mb-4" title="ส่งมอบข้อมูลเรียบร้อยแล้ว" description={selected.delivered_note} />}
-            {selected.status === 'rejected' && <Alert type="error" showIcon className="mb-4" title="คำขอนี้ไม่ได้รับอนุมัติ" description={selected.review_note} />}
-
-            <Text strong>ประวัติการดำเนินการ</Text>
-            <Timeline className="mt-3" items={(selected.history ?? []).map(h => ({
-              color: h.action.includes('ปฏิเสธ') || h.action.includes('ไม่อนุมัติ') ? 'red' : (h.action.includes('อนุมัติ') || h.action.includes('ส่งมอบ')) ? 'green' : ACCENT,
-              content: (
-                <div>
-                  <Text strong>{h.step_name}</Text><Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>{fmtDateTime(h.created_at)}</Text>
-                  <div><Text type="secondary">โดย {h.actor_name ?? '-'} — {h.action}</Text></div>
-                  {h.note && <div style={{ color: '#d97706', fontSize: 12 }}>{h.note}</div>}
-                </div>
-              ),
-            }))} />
-          </Spin>
+            {(r.status === 'rejected' || r.status === 'cancelled') && <Button type="primary" block size="large" icon={<CopyOutlined />} disabled={!meta} onClick={() => { close(); setCreating({ from: r }) }}>แก้ไขแล้วยื่นใหม่</Button>}
+          </>
         )}
-      </Drawer>
-    </div>
+      />
+      <CreateDrawer key={creating?.from?.id ?? 'new'} open={!!creating} from={creating?.from ?? null} meta={meta} onClose={() => setCreating(null)} onDone={() => { setCreating(null); void data.reload() }} />
+    </MedShell>
   )
 }
 
 export default function StatisticsRequestPage() {
-  return <AppThemeProvider colorPrimary={ACCENT}><PageContent /></AppThemeProvider>
+  return <MedTheme><Page /></MedTheme>
 }
