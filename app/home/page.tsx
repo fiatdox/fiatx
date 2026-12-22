@@ -18,7 +18,7 @@ import {
   FaUmbrellaBeach, FaUserClock, FaChevronLeft, FaChevronRight,
   FaCalendarAlt, FaWrench, FaCar, FaUserTie, FaUsers, FaTachometerAlt,
   FaIdCard, FaShieldAlt, FaGift, FaWarehouse, FaClipboardList, FaMicrochip, FaChartLine,
-  FaUsersCog, FaLock, FaHistory, FaPlaneDeparture, FaCode,
+  FaUsersCog, FaLock, FaHistory, FaPlaneDeparture, FaCode, FaUnlockAlt,
 } from 'react-icons/fa'
 import { useRouter } from 'next/navigation'
 import Navbar from '../components/Navbar'
@@ -27,7 +27,8 @@ import { canSeeMenu, normalizeRoles, isRouteEnabled, SALARY_ID_ROLES } from '../
 import { useServerMenuAccess } from '../lib/useMenuAccess'
 import { SkBlock } from '../components/Skeleton'
 import hs from './home.module.css'
-import { HomeMenu, type ShortcutGroup } from './HomeMenu'
+import { HomeMenu, MY_HIS_SESSION_KEY, type ShortcutGroup } from './HomeMenu'
+import { MyHisSessionModal } from './MyHisSession'
 import { LicenseNoField, fetchLicenseRule, needsLicense, type LicenseRule } from '../components/LicenseNoField'
 import { ConsentBox, fetchConsentTerm, type ConsentTerm } from '../components/UserConsent'
 import dayjs from 'dayjs'
@@ -97,6 +98,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { key: '/hss/hrd/official-travel/request', icon: <FaPlaneDeparture />, label: 'ขออนุมัติไปราชการ', desc: 'ขออนุมัติเดินทางและเคลียร์ค่าใช้จ่าย', color: '#6366f1' },
       { key: '/general/room-booking', icon: <FaBed />, label: 'ขอห้องพักเจ้าหน้าที่', desc: 'ยื่นคำขอห้องพักเจ้าหน้าที่', color: '#d97706' },
       { key: '/accounting/salary', icon: <FaMoneyCheckAlt />, label: 'สลิปเงินเดือน', desc: 'ดูและดาวน์โหลดสลิปเงินเดือน', color: '#22c55e' },
+      { key: MY_HIS_SESSION_KEY, icon: <FaUnlockAlt />, label: 'Clear User Session HOSxP', desc: 'ล็อกอิน HOSxP ไม่ได้เพราะค้างอยู่ เคลียร์ของตัวเอง', color: '#b45309' },
       { key: USER_REQUEST_KEY, icon: <FaKey />, label: 'ขอรหัสผู้ใช้งาน HOSxP ฯลฯ', desc: 'HOSxP ระบบพัสดุ Wi-Fi และระบบอื่น', color: '#2563eb' },
       { key: '/information-technology/dev-request', icon: <FaCode />, label: 'ขอพัฒนาระบบ', desc: 'ขอระบบใหม่ ปรับปรุงระบบ หรือรายงาน พร้อมแนบเอกสาร', color: '#0f766e' },
       { key: '/medical-data/statistics-request', icon: <FaHospital />, label: 'ขอข้อมูลทางการแพทย์', desc: 'ขอข้อมูลสถิติจากระบบโรงพยาบาล', color: '#ec4899' },
@@ -275,6 +277,7 @@ const PageContent = () => {
 
   // ── ขอรหัสผู้ใช้งานระบบ (drawer) ──
   const [reqOpen, setReqOpen] = useState(false)
+  const [sessionOpen, setSessionOpen] = useState(false)
   const [reqForm] = Form.useForm()
   const [systems, setSystems] = useState<SystemOption[]>([])
   const [systemsLoading, setSystemsLoading] = useState(false)
@@ -530,8 +533,9 @@ const PageContent = () => {
           </div>
         )}
         {visibleGroups && (
-          <HomeMenu groups={visibleGroups} onOpen={a => (a.key === USER_REQUEST_KEY ? openRequest() : router.push(a.key))} />
+          <HomeMenu groups={visibleGroups} onOpen={a => (a.key === USER_REQUEST_KEY ? openRequest() : a.key === MY_HIS_SESSION_KEY ? setSessionOpen(true) : router.push(a.key))} />
         )}
+        <MyHisSessionModal open={sessionOpen} onClose={() => setSessionOpen(false)} />
 
         {/* ── สรุปวันลาของฉัน ── */}
         {SHOW_LEAVE_SUMMARY && (

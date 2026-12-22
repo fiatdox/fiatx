@@ -8,7 +8,7 @@ import { StarFilled, StarOutlined } from '@ant-design/icons'
 import s from './home.module.css'
 
 export interface Shortcut {
-  key: string          // route ปลายทาง (หรือ USER_REQUEST_KEY = เปิด drawer ขอรหัส)
+  key: string          // route ปลายทาง (หรือ USER_REQUEST_KEY / MY_HIS_SESSION_KEY = เปิดหน้าต่างในหน้านี้)
   icon: React.ReactNode
   label: string
   desc?: string        // คำอธิบายบรรทัดเดียวใต้ชื่อเมนู
@@ -28,8 +28,10 @@ export interface ShortcutGroup {
 const PIN_KEY = 'home-pinned-v1'
 const PIN_EVENT = 'home-pinned-change'
 const MAX_PINS = 8
+/** ไม่ใช่ route — เปิดหน้าต่างเคลียร์ session HOSxP ของตัวเอง */
+export const MY_HIS_SESSION_KEY = 'my-his-session'
 /** ค่าเริ่มต้นเมื่อยังไม่เคยปักหมุด — งานที่ใช้บ่อยที่สุด */
-const DEFAULT_PINS = ['/hr/leave', '/information-technology/maintenance', '/accounting/salary', '/general/vehicle/request']
+const DEFAULT_PINS = ['/hr/leave', '/information-technology/maintenance', '/accounting/salary', '/general/vehicle/request', MY_HIS_SESSION_KEY]
 
 const subscribe = (cb: () => void) => {
   window.addEventListener('storage', cb)
