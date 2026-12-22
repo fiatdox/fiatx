@@ -1,5 +1,5 @@
 'use client'
-import { useState, useMemo, useCallback, useEffect, type ReactNode } from 'react'
+import { useState, useMemo, useCallback, useEffect, useRef, type ReactNode } from 'react'
 import Cookies from 'js-cookie'
 import {
   Table, Tag, Card, Typography, Button, Form, Input,
@@ -16,6 +16,7 @@ import {
 } from '@ant-design/icons'
 import { FaUserShield, FaHospital, FaBoxes, FaBed, FaBuilding, FaMoneyBillWave, FaWifi } from 'react-icons/fa'
 import Navbar from '@/app/components/Navbar'
+import { IT_STAFF_ROLES } from '@/app/lib/menuAccess'
 import { DashboardSkeleton } from '@/app/components/Skeleton'
 import EChart from '@/app/components/EChart'
 import { AppThemeProvider, useThemeMode } from '@/app/components/ThemeProvider'
@@ -121,6 +122,20 @@ const statusConfig: Record<ReqStatus, { color: string; label: string }> = {
 const fullName = (u: SystemUser) =>
   u.employee_name?.trim() || `${u.pname ?? ''}${u.fname ?? ''} ${u.lname ?? ''}`.trim()
 
+// 1234567890123 → 1-2345-67890-12-3 (แสดงผล · ปุ่มคัดลอกได้ตัวเลขล้วนไว้วางในระบบปลายทาง)
+const fmtCitizenId = (v: string) => v.replace(/^(\d)(\d{4})(\d{5})(\d{2})(\d)$/, '$1-$2-$3-$4-$5')
+const CitizenId = ({ user, loading }: { user: SystemUser | null; loading: boolean }) => {
+  const id = user?.id_card?.trim()
+  if (id) {
+    return (
+      <Text strong style={{ fontSize: 16, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }} copyable={{ text: id, tooltips: ['คัดลอกเลข 13 หลัก', 'คัดลอกแล้ว'] }}>
+        {fmtCitizenId(id)}
+      </Text>
+    )
+  }
+  return loading ? <Text type="secondary">กำลังโหลด…</Text> : <Text type="danger">ไม่พบในทะเบียนบุคลากร</Text>
+}
+
 // สุ่มรหัสผ่านอ่านง่าย (ช่วยเจ้าหน้าที่ — ไม่มีอักขระกำกวม 0/O, 1/l)
 const genPassword = (len = 10) => {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789@#$%'
@@ -157,6 +172,14 @@ const PageContent = () => {
       const id = JSON.parse(Cookies.get('user_data') || '{}').id
       return id != null ? String(id) : ''
     } catch { return '' }
+  }, [])
+
+  // เลขบัตรประชาชนแสดงเฉพาะเจ้าหน้าที่ IT (หน้านี้ผู้ใช้ทั่วไปเปิดได้)
+  const canSeeCitizenId = useMemo(() => {
+    try {
+      const roles = JSON.parse(Cookies.get('user_data') || '{}').roles
+      return Array.isArray(roles) && roles.some(x => IT_STAFF_ROLES.includes(String(x).toUpperCase()))
+    } catch { return false }
   }, [])
 
   const [systems, setSystems] = useState<SystemOption[]>([])
@@ -418,19 +441,22 @@ const PageContent = () => {
   }, [dashboard])
 
   // ── ดึงข้อมูลผู้ขอจาก /info (เพื่อแสดง + เอา id_card ไปทำ citizen_id) ──
+  // เปิดคำร้องติดกันเร็ว ๆ: รับเฉพาะผลของคนล่าสุด ไม่ให้เลขบัตรของคนก่อนหน้ามาทับ
+  const requesterReq = useRef(0)
   const loadRequester = useCallback(async (userId?: number | null) => {
+    const seq = ++requesterReq.current
     setRequesterDetail(null)
-    if (userId == null) return
+    if (userId == null) { setRequesterLoading(false); return }
     setRequesterLoading(true)
     try {
       const res = await fetch(`/api/v1/users/${userId}/info`)
       const data = await res.json()
       const u = (data?.data ?? data?.result ?? data) as SystemUser
-      if (u && (u.employee_name || u.fname || u.lname || u.id_card)) setRequesterDetail(u)
+      if (u && (u.employee_name || u.fname || u.lname || u.id_card) && seq === requesterReq.current) setRequesterDetail(u)
     } catch {
       // เงียบ — ใช้ snapshot จากคำร้อง
     } finally {
-      setRequesterLoading(false)
+      if (seq === requesterReq.current) setRequesterLoading(false)
     }
   }, [])
 
@@ -509,13 +535,16 @@ const PageContent = () => {
     if (users.length === 0) void loadUsers()
   }
 
+  const pickReq = useRef(0)
   const onPickUser = async (userId?: number) => {
+    const seq = ++pickReq.current
     setAddLicenseRule(null)
     addForm.setFieldValue('license_no', undefined)
-    if (userId == null) { setPickedUser(null); return }
+    if (userId == null) { setPickedUser(null); setPickedLoading(false); return }
     setPickedUser(users.find(x => x.id === userId) ?? null)
     setPickedLoading(true)
     void fetchLicenseRule(userId).then(rule => {
+      if (seq !== pickReq.current) return
       setAddLicenseRule(rule)
       if (rule?.license_type && rule.last_license_no) addForm.setFieldValue('license_no', rule.last_license_no)
     })
@@ -523,11 +552,11 @@ const PageContent = () => {
       const res = await fetch(`/api/v1/users/${userId}/info`)
       const data = await res.json()
       const u = (data?.data ?? data?.result ?? data) as SystemUser
-      if (u && (u.employee_name || u.fname || u.lname || u.id_card)) setPickedUser(u)
+      if (u && (u.employee_name || u.fname || u.lname || u.id_card) && seq === pickReq.current) setPickedUser(u)
     } catch {
       message.error('ดึงข้อมูลบุคลากรไม่สำเร็จ')
     } finally {
-      setPickedLoading(false)
+      if (seq === pickReq.current) setPickedLoading(false)
     }
   }
 
@@ -892,6 +921,7 @@ const PageContent = () => {
                 </div>
               </div>
               <Descriptions column={1} size="small" styles={{ label: { width: 110 } }}>
+                {canSeeCitizenId && <Descriptions.Item label="เลขบัตร ปชช."><CitizenId user={requesterDetail} loading={requesterLoading} /></Descriptions.Item>}
                 <Descriptions.Item label="ระบบที่ขอ">{renderSystem(selected)}</Descriptions.Item>
                 {renderLicense(selected) && <Descriptions.Item label="เลขใบอนุญาต">{renderLicense(selected)}</Descriptions.Item>}
                 <Descriptions.Item label="แบบยินยอม">{renderConsent(selected)}</Descriptions.Item>
@@ -975,7 +1005,7 @@ const PageContent = () => {
               loading={usersLoading}
               placeholder="พิมพ์ชื่อ-นามสกุลเพื่อค้นหา"
               onChange={onPickUser}
-              onClear={() => setPickedUser(null)}
+              onClear={() => void onPickUser(undefined)}
               filterOption={(input, opt) => String(opt?.label ?? '').toLowerCase().includes(input.toLowerCase())}
               notFoundContent={usersLoading ? <Spin size="small" /> : 'ไม่พบข้อมูล'}
               options={users.map(u => {
@@ -1006,6 +1036,7 @@ const PageContent = () => {
                 </div>
               </div>
               <Descriptions column={1} size="small" styles={{ label: { width: 110 } }}>
+                {canSeeCitizenId && <Descriptions.Item label="เลขบัตร ปชช."><CitizenId user={pickedUser} loading={pickedLoading} /></Descriptions.Item>}
                 <Descriptions.Item label="ภารกิจ/สังกัด">{pickedUser.mission_name ?? '-'}</Descriptions.Item>
                 <Descriptions.Item label="กลุ่มงาน">{pickedUser.major_name ?? '-'}</Descriptions.Item>
                 <Descriptions.Item label="ตำแหน่ง">{pickedUser.position_name ?? '-'}</Descriptions.Item>
