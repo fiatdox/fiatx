@@ -9,7 +9,7 @@ import { DownloadOutlined } from '@ant-design/icons'
 import type { JSONContent } from '@tiptap/react'
 import { withBase } from '@/app/lib/basePath'
 import { canInlinePdf, saveBlob } from '@/app/lib/pdfSupport'
-import { MEMO, isNoClaim, memoOrg, requestNo, thaiDate, thaiDateParts, thaiDigits, tidyName, tripDatesText } from './travelCalc'
+import { MEMO, memoNoFull, isNoClaim, memoOrg, requestNo, thaiDate, thaiDateParts, thaiDigits, tidyName, tripDatesText } from './travelCalc'
 import { REPORT_BASE_PT, SARABUN_SCALE } from './reportShared'
 
 Font.register({
@@ -175,7 +175,7 @@ export const TravelReportDocument = ({ r, report, garudaSrc, printedAt, today }:
         <View style={s.titleRow}><Text style={s.title}>{pad('บันทึกข้อความ')}</Text></View>
         <Row label="ส่วนราชการ" value={memoOrg(r.requester_unit)} />
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1 }}><Row label="ที่" value={`${MEMO.docPrefix}${report.memo_no ?? ''}`} /></View>
+          <View style={{ flex: 1 }}><Row label="ที่" value={memoNoFull(report.memo_no)} /></View>
           <View style={{ flex: 1 }}><Row label="วันที่" value={thaiDate(report.submitted_at ?? today)} /></View>
         </View>
         <Row label="เรื่อง" value="รายงานผลการเดินทางไปราชการ" />

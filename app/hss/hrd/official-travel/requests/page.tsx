@@ -16,7 +16,7 @@ import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { canSeeTravelItem, HRD_ROLES_ITEM, HRD_TASKS, isHrdTaskKey, TRAVEL_BASE, TRAVEL_COLOR, TRAVEL_MENU, TravelShell, travelApi, travelPost, TravelApiError, useTravelRoles, type HrdTaskKey } from '../travelShared'
-import { MEMO, isNoClaim, requestBudgetType, requestDates, requiredDocs, SIGN_MODE_LABEL, fmtMoney, requestNo, thaiDateTime, type LodgingMode, type TravelRequest, type VehicleMode } from '../travelCalc'
+import { memoNoFull, isNoClaim, requestBudgetType, requestDates, requiredDocs, SIGN_MODE_LABEL, fmtMoney, requestNo, thaiDateTime, type LodgingMode, type TravelRequest, type VehicleMode } from '../travelCalc'
 import { ClaimStatusTag } from '../claimShared'
 
 const { Title, Text } = Typography
@@ -347,7 +347,7 @@ const RequestsContent = () => {
       render: (id: number, r) => <>
         <Text code>{requestNo(id)}</Text>
         {r.memo_no && <div style={{ fontSize: 11, marginTop: 2, whiteSpace: 'nowrap' }} data-testid="memo-no">
-          <Tooltip title="เลขที่บันทึกข้อความ"><Text style={{ fontSize: 11 }}>ที่ {MEMO.docPrefix}{r.memo_no}</Text></Tooltip>
+          <Tooltip title="เลขที่บันทึกข้อความ"><Text style={{ fontSize: 11 }}>ที่ {memoNoFull(r.memo_no)}</Text></Tooltip>
         </div>}
       </>,
     },
@@ -481,7 +481,7 @@ const RequestsContent = () => {
                   <div key={r.id} className="travel-req-card" data-testid="request-card">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <Text code style={{ margin: 0 }}>{requestNo(r.id)}</Text>
-                      {r.memo_no && <Text type="secondary" style={{ fontSize: 11 }}>ที่ {MEMO.docPrefix}{r.memo_no}</Text>}
+                      {r.memo_no && <Text type="secondary" style={{ fontSize: 11 }}>ที่ {memoNoFull(r.memo_no)}</Text>}
                       <span style={{ marginLeft: 'auto', fontSize: 12.5 }}>{amount(r)}</span>
                     </div>
                     <div style={{ fontWeight: 600, fontSize: 14.5, margin: '6px 0 2px', ...clamp(2) }} title={r.subject}>{r.subject}</div>

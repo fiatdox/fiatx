@@ -10,7 +10,7 @@ import { DownloadOutlined, FilePdfOutlined, ShareAltOutlined } from '@ant-design
 import { withBase } from '@/app/lib/basePath'
 import { canInlinePdf, canShareFile, saveBlob, shareFile } from '@/app/lib/pdfSupport'
 import {
-  MEMO, requestBudgetType, memoOrg, bahtText, durationParts, fmtMoney, fmtNum, requestNo, requiredDocs, thaiDate, thaiDateParts, thaiDateShort, thaiDateTime, thaiDigits,
+  MEMO, memoNoFull, requestBudgetType, memoOrg, bahtText, durationParts, fmtMoney, fmtNum, requestNo, requiredDocs, thaiDate, thaiDateParts, thaiDateShort, thaiDateTime, thaiDigits,
   type Signer, type TravelRequest,
   homeStationText, isNoClaim, tidyName, tripDatesText, mealCut, personAllowance, transportExtras, transportTotal } from './travelCalc'
 
@@ -337,7 +337,7 @@ const MemoPage = ({ d, garudaSrc }: { d: TravelRequest; garudaSrc?: string }) =>
       <View style={{ fontSize: FS, lineHeight: 1.25 }}>
       <Line style={s.headLine}><T style={s.head}>ส่วนราชการ</T><Fill value={memoOrg(d.requester_unit)} left /></Line>
       <Line style={s.headLine}>
-        <G grow={1}><T style={s.head}>ที่</T><Fill value={`${MEMO.docPrefix}${d.memo_no ? th(d.memo_no) : ''}`} left /></G>
+        <G grow={1}><T style={s.head}>ที่</T><Fill value={th(memoNoFull(d.memo_no))} left /></G>
         <G grow={1}><T style={s.head}>วันที่</T><Fill value={th(thaiDate(d.created_at))} /></G>
       </Line>
       <Line style={s.headLine}><T style={s.head}>เรื่อง</T><Fill value={memoSubject(d)} left /></Line>

@@ -7,7 +7,7 @@ import { FilePdfOutlined } from '@ant-design/icons'
 import { ApprovalSteps, StatusBadge } from './TravelStatus'
 import { travelApi } from './travelShared'
 import { RequestFiles } from './TravelFiles'
-import { LODGING_MODES, homeStationText, isNoClaim, requestBudgetText, requestDates, MEMO, SIGN_MODE_LABEL, VEHICLE_MODES, fmtMoney, requestNo, thaiDateParts, thaiDateTime, tripDatesText, type TravelRequest, type TravelerRow } from './travelCalc'
+import { LODGING_MODES, homeStationText, isNoClaim, requestBudgetText, requestDates, memoNoFull, SIGN_MODE_LABEL, VEHICLE_MODES, fmtMoney, requestNo, thaiDateParts, thaiDateTime, tripDatesText, type TravelRequest, type TravelerRow } from './travelCalc'
 
 const { Text } = Typography
 
@@ -45,7 +45,7 @@ export const RequestTravelersDrawer = ({ requestId, onClose, onOpenPdf }: { requ
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 15 }}>{d.subject}</div>
-            <Text type="secondary" style={{ fontSize: 12 }}>{d.purpose}{d.memo_no ? ` · ที่ ${MEMO.docPrefix}${d.memo_no}` : ''}</Text>
+            <Text type="secondary" style={{ fontSize: 12 }}>{d.purpose}{d.memo_no ? ` · ที่ ${memoNoFull(d.memo_no)}` : ''}</Text>
           </div>
           <StatusBadge r={d} />
         </div>

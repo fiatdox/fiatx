@@ -9,7 +9,7 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import type { JSONContent } from '@tiptap/react'
 import { TRAVEL_BASE, TRAVEL_COLOR, TravelApiError, TravelShell, travelApi } from '../travelShared'
-import { MEMO, MEMO_NO_RE, isNoClaim, requestDates, requestNo, thaiDateTime } from '../travelCalc'
+import { MEMO, MEMO_NO_RE, memoNoTail, normalizeMemoNo, isNoClaim, requestDates, requestNo, thaiDateTime } from '../travelCalc'
 import { docText, reportTemplate } from '../reportShared'
 import type { ReportData, ReportRequestInfo } from '../TravelReportPDF'
 
@@ -40,7 +40,7 @@ const ReportContent = () => {
     try {
       const d = await travelApi<ReportResp>(`requests/${id}/report`)
       setData(d)
-      if (!loaded.current) { setContent(d.report?.content ?? reportTemplate()); setMemoNo(d.report?.memo_no ?? ''); loaded.current = true }
+      if (!loaded.current) { setContent(d.report?.content ?? reportTemplate()); setMemoNo(memoNoTail(d.report?.memo_no)); loaded.current = true }
     } catch (e) { setError(e instanceof TravelApiError && e.status === 404 ? 'ไม่พบรายงาน หรือไม่มีสิทธิ์ดูรายงานนี้' : (e as Error).message) }
   }, [id])
   // eslint-disable-next-line react-hooks/set-state-in-effect -- โหลดข้อมูลจาก API
@@ -55,7 +55,7 @@ const ReportContent = () => {
 
   const save = async (submit: boolean) => {
     if (!content) return
-    const memo = memoNo.trim()
+    const memo = normalizeMemoNo(memoNo)
     if (memo && (memo.length > 30 || !MEMO_NO_RE.test(memo))) { message.error('เลขที่บันทึกข้อความใช้ได้เฉพาะตัวเลข ตัวอักษร - / และ .'); return }
     if (submit && docText(content).replace(/\s/g, '').length < 10) { message.error('กรุณาเขียนรายงานผลการเดินทาง'); return }
     setSaving(submit ? 'submit' : 'draft')
@@ -77,7 +77,7 @@ const ReportContent = () => {
   const r = data.request, rep = data.report
   const submitted = rep?.status === 'submitted'
   const editable = data.can_edit
-  const reportForPdf: ReportData = { memo_no: memoNo.trim() || null, content, submitted_at: rep?.submitted_at ?? null, status: submitted ? 'submitted' : 'draft' }
+  const reportForPdf: ReportData = { memo_no: normalizeMemoNo(memoNo) || null, content, submitted_at: rep?.submitted_at ?? null, status: submitted ? 'submitted' : 'draft' }
 
   return (
     <>
@@ -113,7 +113,8 @@ const ReportContent = () => {
           extra={rep && <Text type="secondary" style={{ fontSize: 12 }}>แก้ล่าสุด {thaiDateTime(rep.updated_at)}{rep.updated_by_name ? ` · ${rep.updated_by_name}` : ''}</Text>}>
           <div style={{ marginBottom: 12, maxWidth: 360 }}>
             <Text style={{ fontSize: 13, display: 'block', marginBottom: 4 }}>เลขที่บันทึกข้อความ <Text type="secondary" style={{ fontSize: 12 }}>(ไม่บังคับ)</Text></Text>
-            <Input prefix={<span style={{ color: 'var(--app-text-2)' }}>ที่ {MEMO.docPrefix}</span>} value={memoNo} maxLength={30} disabled={!editable} aria-label="เลขที่บันทึกข้อความรายงาน"
+            <Input prefix={<span style={{ color: 'var(--app-text-2)' }}>ที่ {MEMO.docPrefix}</span>} value={memoNo} maxLength={30} disabled={!editable} aria-label="เลขที่บันทึกข้อความรายงาน" placeholder="เช่น .208.1/30"
+              onBlur={() => setMemoNo(normalizeMemoNo(memoNo))}
               onChange={e => { setMemoNo(e.target.value); setDirty(true) }} />
           </div>
           <ReportEditor value={content} editable={editable} onChange={v => { setContent(v); setDirty(true) }} />

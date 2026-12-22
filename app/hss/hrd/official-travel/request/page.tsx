@@ -13,7 +13,7 @@ import { DATE_FORMAT, ThaiDatePicker } from '@/app/general/contracts/contractSha
 import { TRAVEL_BASE, TRAVEL_COLOR, TRAVEL_MENU, TravelApiError, TravelShell, travelApi, travelPost } from '../travelShared'
 import {
   COST_MODES, TH_MONTHS_FULL, tripDatesText, type CostMode,
-  FLIGHT_LABEL, budgetTypeLabel, LODGING_MODES, MEMO, MEMO_NO_RE, VEHICLE_MODES, transportExtras, allowanceDays, bahtText, maxMeals, mealCut, personAllowance, durationParts, fmtMoney, requiredDocs, round2, tripNights,
+  FLIGHT_LABEL, budgetTypeLabel, LODGING_MODES, MEMO, MEMO_NO_RE, memoNoTail, normalizeMemoNo, VEHICLE_MODES, transportExtras, allowanceDays, bahtText, maxMeals, mealCut, personAllowance, durationParts, fmtMoney, requiredDocs, round2, tripNights,
   type ApprovalCapacityOpt, type BudgetType, type ChainStepLite, type FlightClass, type LodgingMode, type RoomType, type SignMode, type TravelRequest, type VehicleMode,
 } from '../travelCalc'
 import { SignaturePreview } from '@/app/account/settings/SignatureSettings'
@@ -135,7 +135,7 @@ const RequestForm = () => {
       setInit({
         // ฐานะเดิม — ถ้าไม่อยู่ในตัวเลือกแล้ว (พ้นจากหัวหน้าหน่วยนั้น) ใช้ฐานะแรก
         approval_capacity: m.capacities?.some(c => c.key === r.approval_capacity) ? r.approval_capacity : m.capacities?.[0]?.key,
-        memo_no: r.memo_no ?? undefined, purpose: r.purpose, subject: r.subject, location: r.location,
+        memo_no: memoNoTail(r.memo_no) || undefined, purpose: r.purpose, subject: r.subject, location: r.location,
         start_date: st, start_time: st, end_date: en, end_time: en,
         cost_mode: r.cost_mode ?? 'claim', trip_dates: r.trip_dates ?? [], trip_month: r.trip_dates?.length ? dayjs(r.trip_dates[0]) : undefined,
         day_start: st, day_end: en, vehicle_request: !!r.vehicle_request,
@@ -264,7 +264,7 @@ const RequestForm = () => {
     const nc = f.cost_mode === 'no_claim'
     const body = nc ? {
       approval_capacity: f.approval_capacity ?? null,
-      cost_mode: 'no_claim', memo_no: f.memo_no?.trim() || null, purpose: f.purpose, subject: f.subject, location: f.location,
+      cost_mode: 'no_claim', memo_no: normalizeMemoNo(f.memo_no) || null, purpose: f.purpose, subject: f.subject, location: f.location,
       trip_dates: f.trip_dates ?? [], day_start: f.day_start?.format('HH:mm'), day_end: f.day_end?.format('HH:mm'),
       companion_ids: f.companion_ids ?? [],
       vehicle_mode: f.vehicle_mode, vehicle_id: f.vehicle_id ?? null, vehicle_plate: f.vehicle_plate ?? null, distance_km: f.distance_km ?? null,
@@ -272,7 +272,7 @@ const RequestForm = () => {
     } : {
       approval_capacity: f.approval_capacity ?? null,
       cost_mode: 'claim', vehicle_request: f.vehicle_mode === 'gov_car' && !!f.vehicle_request,
-      memo_no: f.memo_no?.trim() || null, purpose: f.purpose, subject: f.subject, location: f.location,
+      memo_no: normalizeMemoNo(f.memo_no) || null, purpose: f.purpose, subject: f.subject, location: f.location,
       start_at: toIso(f.start_date, f.start_time), end_at: toIso(f.end_date, f.end_time),
       companion_ids: f.companion_ids ?? [],
       allowance_days: f.allowance_days_mode === 'manual' ? f.allowance_days : null,
@@ -393,9 +393,10 @@ const RequestForm = () => {
                 </Form.Item>
               </ConfigProvider>
               <Form.Item name="memo_no" label="เลขที่บันทึกข้อความ"
-                extra="ไม่บังคับ — ยังไม่ได้เลขเว้นว่างได้ แล้วกลับมาแก้ไขคำขอเพื่อใส่เลขได้จนกว่าหัวหน้าจะลงนาม · พิมพ์ต่อท้ายบรรทัด “ที่” ในบันทึกข้อความ"
-                rules={[{ max: 30, message: 'ไม่เกิน 30 ตัวอักษร' }, { pattern: MEMO_NO_RE, message: 'ใช้ได้เฉพาะตัวเลข ตัวอักษร - / และ .' }]}>
-                <Input prefix={<span style={{ color: "var(--app-text-2)" }}>ที่ {MEMO.docPrefix}</span>} placeholder="เช่น 123" maxLength={30} allowClear style={{ maxWidth: 360 }} aria-label="เลขที่บันทึกข้อความ" />
+                extra="ไม่บังคับ — ยังไม่ได้เลขเว้นว่างได้ แล้วกลับมาแก้ไขคำขอเพื่อใส่เลขได้จนกว่าหัวหน้าจะลงนาม · เติมส่วนที่เหลือต่อจาก พย.๐๐๓๓ ให้ครบ ทั้งรหัสหน่วยงานและเลขที่"
+                rules={[{ validator: (_, v) => (normalizeMemoNo(v).length > 30 ? Promise.reject(new Error('ไม่เกิน 30 ตัวอักษร')) : Promise.resolve()) }, { pattern: MEMO_NO_RE, message: 'ใช้ได้เฉพาะตัวเลข ตัวอักษร - / และ .' }]}>
+                <Input prefix={<span style={{ color: "var(--app-text-2)" }}>ที่ {MEMO.docPrefix}</span>} placeholder="เช่น .208.1/30" maxLength={30} allowClear
+                  onBlur={e => { const t = normalizeMemoNo(e.target.value); if (t !== e.target.value) form.setFieldValue('memo_no', t || undefined) }} style={{ maxWidth: 360 }} aria-label="เลขที่บันทึกข้อความ" />
               </Form.Item>
               <Form.Item name="purpose" label="มีความประสงค์ขออนุมัติเดินทางไปราชการ เพื่อ" rules={[{ required: true, whitespace: true, message: 'กรุณาระบุ' }, { max: 300 }]}>
                 <AutoComplete options={['เข้าร่วมประชุม', 'เข้ารับการอบรม', 'ศึกษาดูงาน', 'เป็นวิทยากร', 'ปฏิบัติราชการ', 'ออกหน่วยบริการ', 'ออกเยี่ยมบ้าน'].map(value => ({ value }))} placeholder="เช่น เข้าร่วมประชุมวิชาการ" />

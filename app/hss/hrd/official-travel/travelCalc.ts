@@ -27,11 +27,23 @@ export const requestBudgetType = (r: { budget_type: string; budget_type_name?: s
 /** เลขที่บันทึกข้อความ (ส่วนหลัง docPrefix) — ตรงกับ backend: ตัวเลขไทย/อารบิก ตัวอักษร - / . ช่องว่าง */
 export const MEMO_NO_RE = /^[0-9๐-๙A-Za-zก-ฮ.\-/ ]*$/
 export const MEMO = {
-  docPrefix: 'พย.๐๐๓๓.๒๐๒/',
+  docPrefix: 'พย.๐๐๓๓',
   subject: 'ขออนุมัติเดินทางไปราชการและเบิกค่าใช้จ่ายในการเดินทางไปราชการ',
   to: 'ผู้อำนวยการโรงพยาบาลพะเยา',
   hospital: 'โรงพยาบาลพะเยา',
 }
+
+/**
+ * ส่วนที่ผู้ใช้เติมต่อจาก docPrefix เช่น .208.1/30 — ขึ้นต้นด้วยจุดหรือ / เสมอ (ลืมใส่เติมจุดให้)
+ * ค่าที่เก็บไว้ก่อนเปลี่ยน (คำนำหน้าเดิม พย.๐๐๓๓.๒๐๒/) ไม่ขึ้นต้นด้วยจุดหรือ / → memoNoTail เติม .๒๐๒/ ให้พิมพ์เหมือนเดิม
+ */
+export const normalizeMemoNo = (v?: string | null) => {
+  const t = (v ?? '').trim().replace(/\s+/g, ' ')
+  if (!/[^./ ]/.test(t)) return ''
+  return /^[./]/.test(t) ? t : `.${t}`
+}
+export const memoNoTail = (stored?: string | null) => (!stored ? '' : /^[./]/.test(stored) ? stored : `.๒๐๒/${stored}`)
+export const memoNoFull = (stored?: string | null) => `${MEMO.docPrefix}${memoNoTail(stored)}`
 
 /** ส่วนราชการในบันทึกข้อความ = กลุ่มงานของผู้ขอ (snapshot ตอนยื่น) ตามด้วยโรงพยาบาล — ไม่มีกลุ่มงานใช้ชื่อโรงพยาบาล */
 export const memoOrg = (unit?: string | null) => {
