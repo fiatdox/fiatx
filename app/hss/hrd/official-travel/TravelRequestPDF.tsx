@@ -32,7 +32,7 @@ const thSeg = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segm
 const visibleLen = (t: string) => t.replace(/[ัิ-ฺ็-๎]/g, '').length
 // คำที่ตัวตัดคำแยกกลางคำ (เช่น รับ|ผิด|ชอบ, โรง|พยาบาล, เอ|ช|ไอ|วี) — รวมกลับเป็นคำเดียว ไม่ให้ขึ้นบรรทัดใหม่กลางคำ
 const THAI_GLUE = new Set([
-  'รับผิดชอบ', 'ผู้รับผิดชอบ', 'ปฏิบัติการ', 'ปฏิบัติงาน', 'โรงพยาบาล', 'โรงแรม', 'ผู้ป่วย', 'ผู้สูงอายุ', 'ติดเตียง', 'อาสาสมัคร', 'ส่งเสริม', 'สุขภาพ',
+  'รับผิดชอบ', 'ผู้รับผิดชอบ', 'ปฏิบัติการ', 'ปฏิบัติงาน', 'ชำนาญการ', 'ชำนาญงาน', 'โรงพยาบาล', 'โรงแรม', 'ผู้ป่วย', 'ผู้สูงอายุ', 'ติดเตียง', 'อาสาสมัคร', 'ส่งเสริม', 'สุขภาพ',
   'แลกเปลี่ยน', 'เรียนรู้', 'เอชไอวี', 'ประชุม', 'วิชาการ', 'ศึกษาดูงาน', 'ราชการ', 'ไปราชการ', 'ชี้แจง', 'ชี้แจ้ง', 'แนวทาง', 'ดำเนินการ', 'ดำเนินงาน', 'พัฒนา', 'ศักยภาพ',
 ])
 const thSegments = (t: string): string[] => {
@@ -159,10 +159,10 @@ const s = StyleSheet.create({
   opinionRight: { borderLeftWidth: 0.8, borderLeftColor: INK, paddingLeft: 8, paddingRight: 0 },
   footer: { position: 'absolute', bottom: '0.8cm', left: '3cm', right: '2cm', flexDirection: 'row', justifyContent: 'space-between', fontSize: 8, color: '#374151' },
   // หน้าแนบ
-  tbl: { borderWidth: 0.8, borderColor: INK, marginTop: 6, fontSize: 10 },   // ตัวเล็กลงให้แถวละ ๒ บรรทัด — ผู้เดินทาง ๑๓ คนยังจบหน้าเดียว
+  tbl: { borderWidth: 0.8, borderColor: INK, marginTop: 6, fontSize: 10, lineHeight: 1.2 },   // ตัวเล็กลงให้แถวละ ๒ บรรทัด — ผู้เดินทาง ๑๓ คนยังจบหน้าเดียว
   tr: { flexDirection: 'row', borderTopWidth: 0.8, borderTopColor: INK, minHeight: 18, alignItems: 'center' },
   th: { fontWeight: 'bold', textAlign: 'center', paddingVertical: 2 },
-  td: { paddingHorizontal: 4, paddingVertical: 2 },
+  td: { paddingHorizontal: 3, paddingVertical: 2 },
   stamp: { position: 'absolute', top: '2.8cm', right: '2cm', borderWidth: 2, borderColor: '#b91c1c', borderRadius: 4, paddingHorizontal: 8, paddingBottom: 3 },
 })
 
@@ -176,12 +176,18 @@ const DENSE_MIN_H = [12.1, 11.7, 11.4, 11.2]
 const DENSE_LH = [1.2, 1.16, 1.12, 1.1]
 /** ส่วนแบ่งที่ว่างเหลือของช่องก่อนลงชื่อผู้ขอ เทียบกับบรรทัดละ ๑ ส่วน */
 const SIGN_GAP_SHARE = 12
+/** เพดานช่องไฟ (pt): เพิ่มต่อบรรทัดได้ไม่เกินนี้ บันทึกสั้นจึงไม่ห่างกว่าบันทึกยาว · ช่องก่อนลงชื่อผู้ขอไม่เกิน SIGN_GAP_MAX — ที่เหลือเว้นไว้ท้ายหน้า */
+const LINE_GAP_MAX = 1.5
+const SIGN_GAP_MAX = 56
 // บันทึกข้อความ: บรรทัดในพื้นที่เนื้อหาใช้ความสูงขั้นต่ำแบบแน่นสุดเสมอ แล้วยืดรับที่ว่างที่เหลือ (GrowCtx) — ช่องไฟจริงมาจากการยืด ไม่ต้องเดาระดับ
 const lineMinH = (dense: number, grow = false) => (grow ? DENSE_MIN_H[DENSE_MIN_H.length - 1] : DENSE_MIN_H[dense] ?? LINE_H)
 const T = ({ children, style }: { children: string; style?: Style | Style[] }) => <Text style={style}>{pad(children)}</Text>
 const Line = ({ children, style }: { children: React.ReactNode; style?: Style | Style[] }) => {
   const dense = React.useContext(DenseCtx), grow = React.useContext(GrowCtx)
-  return <View style={[s.line, { minHeight: lineMinH(dense, grow) }, ...(grow ? [{ flexGrow: 1 }] : []), ...(Array.isArray(style) ? style : style ? [style] : [])]}>{children}</View>
+  return <>
+    {grow && <View style={{ flexGrow: 1, maxHeight: LINE_GAP_MAX }} />}
+    <View style={[s.line, { minHeight: lineMinH(dense, grow) }, ...(Array.isArray(style) ? style : style ? [style] : [])]}>{children}</View>
+  </>
 }
 /**
  * ช่องกรอกบนเส้นประ — ไม่ระบุ width = ยืดเต็มส่วนที่เหลือ · maxChars = ตัดเป็นหลายบรรทัด ไม่เกิน maxLines (กันล้นหน้า)
@@ -321,8 +327,8 @@ const MemoPage = ({ d, garudaSrc }: { d: TravelRequest; garudaSrc?: string }) =>
   const pageStyle = [s.page, { lineHeight: DENSE_LH[dense], paddingBottom: '1cm' }]
   return (
     // บันทึกข้อความ A4 หน้าเดียว (ขนาดหน้าคงที่ — ห้ามใส่ wrap={false} ที่ Page เพราะ react-pdf จะยืด/หดหน้าตามเนื้อหา ไม่ใช่ A4)
-    // เนื้อหาจัดแบบแน่นตามระดับ dense ก่อน แล้วแบ่งที่ว่างที่เหลือ: ทุกบรรทัดยืดเท่า ๆ กัน (ช่องไฟ) + ช่องก่อนลงชื่อผู้ขอได้ส่วนแบ่งมากกว่า (SIGN_GAP_SHARE)
-    // บันทึกข้อความสั้น (เช่น ไม่เบิก) จึงไม่ถ่างบรรทัดจนห่างเกิน — ที่เหลือไปอยู่เหนือช่องลงชื่อ
+    // เนื้อหาจัดแบบแน่นตามระดับ dense ก่อน แล้วแบ่งที่ว่างที่เหลือ: ช่องไฟระหว่างบรรทัดเท่า ๆ กัน (ไม่เกิน LINE_GAP_MAX) + ช่องก่อนลงชื่อผู้ขอได้ส่วนแบ่งมากกว่า (SIGN_GAP_SHARE ไม่เกิน SIGN_GAP_MAX)
+    // บันทึกข้อความสั้น (เช่น ไม่เบิก) จึงไม่ถ่างบรรทัดจนห่างเกิน — ที่เหลือเว้นไว้ท้ายหน้า
     <DenseCtx.Provider value={dense}>
     <Page size="A4" style={pageStyle}>
       {/* eslint-disable-next-line jsx-a11y/alt-text -- Image ของ react-pdf ไม่มี alt (เป็นภาพใน PDF ไม่ใช่ <img>) */}
@@ -450,7 +456,7 @@ const MemoPage = ({ d, garudaSrc }: { d: TravelRequest; garudaSrc?: string }) =>
       <Para style={{ marginTop: 3 }}>จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติให้เดินทางไปราชการ และอนุมัติเบิกค่าใช้จ่ายในการเดินทางไปราชการตามระเบียบกระทรวงการคลังว่าด้วยค่าใช้จ่ายในการเดินทางไปราชการ และหลักเกณฑ์ที่เกี่ยวข้องต่อไปด้วย</Para>
       </>}
 
-      <View style={{ flexGrow: SIGN_GAP_SHARE }} />
+      <View style={{ flexGrow: SIGN_GAP_SHARE, maxHeight: SIGN_GAP_MAX }} />
       <SignBlock name={tidyName(d.requester_name)} role={d.requester_position ?? ''} signature={d.requester_signature} half />
 
       <View style={s.opinions}>
@@ -474,19 +480,24 @@ const MemoPage = ({ d, garudaSrc }: { d: TravelRequest; garudaSrc?: string }) =>
 // w = ความกว้าง % · wrap = จำนวนอักษรต่อบรรทัดในเซลล์ที่ตัวอักษร ๑๐ pt (react-pdf ตัดคำไทยเองไม่ได้ ต้องตัดก่อน)
 // มีค่าที่พัก → เพิ่มคอลัมน์เพดานที่พักรายคน (ย่อคอลัมน์อื่นลง)
 const colsOf = (lodging: boolean, noClaim = false) => noClaim
-  ? [{ w: 8, label: 'ลำดับ', wrap: 5 }, { w: 40, label: 'ชื่อ - สกุล', wrap: 27 }, { w: 37, label: 'ตำแหน่ง', wrap: 25 }, { w: 15, label: 'ไปแล้ว*', wrap: 10 }]
+  ? [{ w: 7, label: 'ลำดับ', wrap: 5 }, { w: 41, label: 'ชื่อ - สกุล', wrap: 30 }, { w: 40, label: 'ตำแหน่ง', wrap: 30 }, { w: 12, label: 'ไปแล้ว*', wrap: 8 }]
   : lodging
   ? [
-    { w: 6, label: 'ที่', wrap: 3 }, { w: 21, label: 'ชื่อ - สกุล', wrap: 14 }, { w: 19, label: 'ตำแหน่ง', wrap: 13 }, { w: 10, label: 'ไปแล้ว*', wrap: 7 },
-    { w: 10, label: 'บาท/วัน', wrap: 7 }, { w: 6, label: 'วัน', wrap: 3 }, { w: 12, label: 'เบี้ยเลี้ยง', wrap: 9 }, { w: 16, label: 'ที่พัก', wrap: 11 },
+    { w: 6, label: 'ที่', wrap: 3 }, { w: 20.5, label: 'ชื่อ - สกุล', wrap: 17 }, { w: 24.5, label: 'ตำแหน่ง', wrap: 18 }, { w: 9, label: 'ไปแล้ว*', wrap: 7 },
+    { w: 9, label: 'บาท/วัน', wrap: 7 }, { w: 5, label: 'วัน', wrap: 3 }, { w: 11, label: 'เบี้ยเลี้ยง', wrap: 9 }, { w: 15, label: 'ที่พัก', wrap: 14 },
   ]
   : [
-    { w: 6, label: 'ลำดับ', wrap: 4 }, { w: 27, label: 'ชื่อ - สกุล', wrap: 18 }, { w: 25, label: 'ตำแหน่ง', wrap: 16 }, { w: 10, label: 'ไปแล้ว*', wrap: 7 },
-    { w: 11, label: 'บาท/วัน', wrap: 8 }, { w: 7, label: 'วัน', wrap: 4 }, { w: 14, label: 'เบี้ยเลี้ยง', wrap: 11 },
+    { w: 6, label: 'ลำดับ', wrap: 4 }, { w: 28, label: 'ชื่อ - สกุล', wrap: 21 }, { w: 28, label: 'ตำแหน่ง', wrap: 21 }, { w: 9, label: 'ไปแล้ว*', wrap: 7 },
+    { w: 9, label: 'บาท/วัน', wrap: 8 }, { w: 6, label: 'วัน', wrap: 4 }, { w: 14, label: 'เบี้ยเลี้ยง', wrap: 11 },
   ]
-/** จำนวนอักษรต่อบรรทัดของช่องข้อความใน "ที่มาของยอดเงิน" (เต็มหน้า − ช่องหัวข้อ 150 pt) */
-const NOTE_LINE = 44
-const ROOM_SHORT = { single: 'ห้องเดี่ยว', double: 'ห้องคู่' } as const
+/** จำนวนอักษรต่อบรรทัดของช่องข้อความใน "ที่มาของยอดเงิน" (เต็มหน้า − ช่องหัวข้อ NOTE_LABEL_W) ที่ขนาดเนื้อหา FS_BODY */
+const NOTE_LINE = 63
+/** บรรทัดวันที่ — ตัวเลข/จุดแคบกว่าอักษรไทย ยาวได้มากกว่าปกติ */
+const NOTE_LINE_DATE = 74
+/** ความกว้างช่องหัวข้อ (pt) พอดีหัวข้อที่ยาวสุดของแต่ละส่วน: ที่มาของยอดเงิน · เรื่อง/ระยะเวลาเดินทาง (หัวข้อสั้นกว่า) */
+const NOTE_LABEL_W = 108, HEAD_LABEL_W = 84
+/** ต่อท้ายเพดานที่พักในบรรทัดเดียวกัน ให้ผู้เดินทางคนละบรรทัดเดียวเมื่อชื่อ/ตำแหน่งไม่ยาว */
+const ROOM_SHORT = { single: '(เดี่ยว)', double: '(คู่)' } as const
 const AttachmentPage = ({ d }: { d: TravelRequest }) => {
   const travelers = d.travelers ?? []
   const hasLodging = d.lodging_mode !== 'none' && d.lodging_amount > 0
@@ -494,22 +505,22 @@ const AttachmentPage = ({ d }: { d: TravelRequest }) => {
   const nc = isNoClaim(d)
   const COLS = colsOf(hasLodging, nc)
   const border = { borderLeftWidth: 0.8, borderLeftColor: INK }
-  const cell = (i: number, children: string | string[], align: 'left' | 'center' | 'right' = 'left', bold = false) => (
+  const cell = (i: number, children: string, align: 'left' | 'center' | 'right' = 'left', bold = false) => (
     <View key={i} style={[{ width: `${COLS[i].w}%`, alignSelf: 'stretch', justifyContent: 'center' }, i > 0 ? border : {}]}>
-      {(Array.isArray(children) ? children : [children]).flatMap(t => splitLines(t, COLS[i].wrap)).map((ln, k) => <Text key={k} style={[s.td, { textAlign: align, paddingVertical: k ? 0 : 2 }, bold ? s.bold : {}]}>{pad(ln)}</Text>)}
+      {splitLines(children, COLS[i].wrap).map((ln, k, all) => <Text key={k} style={[s.td, { textAlign: align, paddingTop: k ? 0 : 2, paddingBottom: k === all.length - 1 ? 2 : 0 }, bold ? s.bold : {}]}>{pad(ln)}</Text>)}
     </View>
   )
   // เพดานที่พักรายคน — คำขอเก่าที่ไม่มีรายคนแสดง "-"
   const lodgingCell = (t: (typeof travelers)[number]) => !t.lodging_cap ? '-'
-    : d.lodging_mode === 'actual' && t.lodging_room ? [th(fmtMoney(t.lodging_cap)), ROOM_SHORT[t.lodging_room]] : th(fmtMoney(t.lodging_cap))
+    : d.lodging_mode === 'actual' && t.lodging_room ? `${th(fmtMoney(t.lodging_cap))} ${ROOM_SHORT[t.lodging_room]}` : th(fmtMoney(t.lodging_cap))
   const lodgingSrc = d.lodging_mode === 'lump'
     ? `เหมาจ่ายตามระดับสิทธิ์ของแต่ละคน × ${th(d.lodging_nights)} คืน รวม ${th(fmtMoney(d.lodging_amount))} บาท (ไม่ต้องแนบใบเสร็จ)`
     : `จ่ายจริง ${th(d.lodging_rooms)} ห้อง ${th(d.lodging_nights)} คืน ขอเบิก ${th(fmtMoney(d.lodging_amount))} บาท${d.lodging_cap > 0 ? ` ไม่เกินเพดานตามระดับสิทธิ์ ${th(fmtMoney(d.lodging_cap))} บาท` : ''}${d.lodging_note ? ` · พักห้องเดี่ยวเนื่องจาก ${d.lodging_note}` : ''}`
   // ตัดบรรทัดเอง (react-pdf ตัดคำไทยไม่ได้ ข้อความยาวจะล้นขอบขวา) · maxLines กันหน้าล้น · ไม่แยกรายการข้ามหน้า (ผู้เดินทางมากจนต้อง ๒ หน้า)
-  const note = (label: string, value: string, maxLines = 4, perLine = NOTE_LINE) => (
+  const note = (label: string, value: string, maxLines = 4, perLine = NOTE_LINE, labelW = NOTE_LABEL_W) => (
     <View wrap={false}>
       <Line style={{ alignItems: 'flex-start' }}>
-        <T style={{ width: 150 }}>{label}</T>
+        <T style={{ width: labelW }}>{label}</T>
         <View style={{ flex: 1 }}>{splitLines(value, perLine, maxLines).map((ln, i) => <Text key={i}>{pad(ln)}</Text>)}</View>
       </Line>
     </View>
@@ -517,14 +528,15 @@ const AttachmentPage = ({ d }: { d: TravelRequest }) => {
   const capText = d.route_max_fare != null ? `${th(fmtMoney(d.route_max_fare))} บาท/เที่ยว × ไป-กลับ × ${th(travelers.length)} คน = ไม่เกิน ${th(fmtMoney(d.route_max_fare * 2 * travelers.length))} บาท` : ''
   return (
     <Page size="A4" style={s.page}>
-      <T style={{ fontSize: 14, fontWeight: 'bold', textAlign: 'center', marginBottom: 4 }}>{nc ? 'บัญชีรายชื่อผู้เดินทาง' : 'บัญชีรายชื่อผู้เดินทางและรายละเอียดการคำนวณค่าใช้จ่าย'}</T>
+      {/* ขนาดและช่องไฟเดียวกับเนื้อหาบันทึกข้อความ — ต้องระบุ lineHeight คู่กับ fontSize (react-pdf สืบทอดเป็นค่าคงที่จากขนาดของหน้า) */}
+      <View style={{ fontSize: FS_BODY, lineHeight: 1.25 }}>
+      <T style={{ fontSize: 14, lineHeight: 1.25, fontWeight: 'bold', textAlign: 'center', marginBottom: 4 }}>{nc ? 'บัญชีรายชื่อผู้เดินทาง' : 'บัญชีรายชื่อผู้เดินทางและรายละเอียดการคำนวณค่าใช้จ่าย'}</T>
       <T style={{ textAlign: 'center' }}>แนบท้ายบันทึกข้อความ</T>
       <T style={{ textAlign: 'center', marginBottom: 8 }}>{`เรื่อง ${memoSubject(d)}`}</T>
-      {note('เรื่อง/วัตถุประสงค์', d.subject, 2)}
-      {/* ตัวเลข/จุดแคบกว่าอักษรไทย — บรรทัดนี้ยาวได้มากกว่าปกติ */}
+      {note('เรื่อง/วัตถุประสงค์', d.subject, 2, 66, HEAD_LABEL_W)}
       {nc
-        ? note('วันที่เดินทาง', `${th(tripDatesText(d.trip_dates ?? [], true))} รวม ${th(d.trip_dates?.length ?? 0)} วัน · เวลา ${th(thaiDateParts(d.start_at).time)} ถึง ${th(thaiDateParts(d.end_at).time)} น. (ไม่เบิกค่าใช้จ่าย)`, 3, 54)
-        : note('ระยะเวลาเดินทาง', `${th(thaiDateTime(d.start_at))} ถึง ${th(thaiDateTime(d.end_at))}${d.overnight ? ' (พักแรม)' : ' (ไม่พักแรม)'}`, 2, 54)}
+        ? note('วันที่เดินทาง', `${th(tripDatesText(d.trip_dates ?? [], true))} รวม ${th(d.trip_dates?.length ?? 0)} วัน · เวลา ${th(thaiDateParts(d.start_at).time)} ถึง ${th(thaiDateParts(d.end_at).time)} น. (ไม่เบิกค่าใช้จ่าย)`, 3, NOTE_LINE_DATE, HEAD_LABEL_W)
+        : note('ระยะเวลาเดินทาง', `${th(thaiDateTime(d.start_at))} ถึง ${th(thaiDateTime(d.end_at))}${d.overnight ? ' (พักแรม)' : ' (ไม่พักแรม)'}`, 2, NOTE_LINE_DATE, HEAD_LABEL_W)}
 
       <View style={s.tbl}>
         {/* fixed = หัวตารางซ้ำทุกหน้าที่ตารางต่อไป (ผู้เดินทางมากจนตารางยาวหลายหน้า) */}
@@ -543,8 +555,8 @@ const AttachmentPage = ({ d }: { d: TravelRequest }) => {
           {hasLodging && <View style={[{ width: `${COLS[7].w}%` }, border]}><Text style={[s.td, s.bold, { textAlign: 'right' }]}>{pad(th(fmtMoney(d.lodging_mode === 'lump' ? d.lodging_amount : d.lodging_cap)))}</Text></View>}
         </View>}
       </View>
-      <Text style={{ fontSize: 9, marginTop: 2, color: '#374151' }}>{pad(`* ไปราชการแล้วในปีงบประมาณ ${th(d.fiscal_year ?? '')} ก่อนครั้งนี้ (นับคำขอที่ไม่ยกเลิก ทั้งที่เป็นผู้ขอและผู้ร่วมเดินทาง)`)}</Text>
-      {hasLodging && <Text style={{ fontSize: 9, color: '#374151' }}>{pad(d.lodging_mode === 'lump' ? 'ช่องที่พัก = ค่าเช่าที่พักเหมาจ่ายของแต่ละคน (อัตราตามระดับสิทธิ์ × จำนวนคืน)' : 'ช่องที่พัก = เพดานค่าเช่าที่พักจ่ายจริงของแต่ละคน (อัตราห้องเดี่ยว/ห้องคู่ตามระดับสิทธิ์ × จำนวนคืน)')}</Text>}
+      <Text style={{ fontSize: 9, lineHeight: 1.2, marginTop: 2, color: '#374151' }}>{pad(`* ไปราชการแล้วในปีงบประมาณ ${th(d.fiscal_year ?? '')} ก่อนครั้งนี้ (นับคำขอที่ไม่ยกเลิก ทั้งที่เป็นผู้ขอและผู้ร่วมเดินทาง)`)}</Text>
+      {hasLodging && <Text style={{ fontSize: 9, lineHeight: 1.2, color: '#374151' }}>{pad(d.lodging_mode === 'lump' ? 'ช่องที่พัก = ค่าเช่าที่พักเหมาจ่ายของแต่ละคน (อัตราตามระดับสิทธิ์ × จำนวนคืน)' : 'ช่องที่พัก = เพดานค่าเช่าที่พักจ่ายจริงของแต่ละคน (อัตราห้องเดี่ยว/ห้องคู่ตามระดับสิทธิ์ × จำนวนคืน)')}</Text>}
 
       {!nc && <>
       <T style={{ fontWeight: 'bold', marginTop: 10 }}>ที่มาของยอดเงิน</T>
@@ -575,10 +587,11 @@ const AttachmentPage = ({ d }: { d: TravelRequest }) => {
           </Line>
         ))}
       </View>
-      <Text style={{ fontSize: 9, marginTop: 8, color: '#374151' }}>{pad('การนับวันเบี้ยเลี้ยง: ๒๔ ชั่วโมงนับเป็น ๑ วัน เศษเกิน ๑๒ ชั่วโมงนับเป็น ๑ วัน กรณีไม่พักแรมเศษเกิน ๖ ชั่วโมงนับเป็นครึ่งวัน')}</Text>
-      <Text style={{ fontSize: 9, color: '#374151' }}>{pad('อัตราเบี้ยเลี้ยง ค่าที่พัก ค่าน้ำมัน และเพดานค่าพาหนะ เป็นอัตรา ณ วันยื่นคำขอ ตามที่งานพัฒนาทรัพยากรบุคคลตั้งไว้ในระบบ')}</Text>
+      <Text style={{ fontSize: 9, lineHeight: 1.2, marginTop: 8, color: '#374151' }}>{pad('การนับวันเบี้ยเลี้ยง: ๒๔ ชั่วโมงนับเป็น ๑ วัน เศษเกิน ๑๒ ชั่วโมงนับเป็น ๑ วัน กรณีไม่พักแรมเศษเกิน ๖ ชั่วโมงนับเป็นครึ่งวัน')}</Text>
+      <Text style={{ fontSize: 9, lineHeight: 1.2, color: '#374151' }}>{pad('อัตราเบี้ยเลี้ยง ค่าที่พัก ค่าน้ำมัน และเพดานค่าพาหนะ เป็นอัตรา ณ วันยื่นคำขอ ตามที่งานพัฒนาทรัพยากรบุคคลตั้งไว้ในระบบ')}</Text>
       </>}
 
+      </View>
       <View style={s.footer} fixed>
         <Text>{pad(`คำขอในระบบ ${requestNo(d.id)}`)}</Text>
       </View>
