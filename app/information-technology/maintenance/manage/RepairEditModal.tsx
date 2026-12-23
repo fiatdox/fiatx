@@ -89,7 +89,7 @@ export default function RepairEditModal({ apiId, code, onClose, onSaved }: {
 
   return (
     <Modal
-      title={<span><EditOutlined style={{ color: '#0ea5e9', marginRight: 8 }} />แก้ไขข้อมูลใบส่งซ่อม{code && <code style={{ color: '#a78bfa', fontSize: 12, marginLeft: 8, fontWeight: 400 }}>{code}</code>}</span>}
+      title={<span><EditOutlined style={{ color: 'var(--c-cyan)', marginRight: 8 }} />แก้ไขข้อมูลใบส่งซ่อม{code && <code style={{ color: 'var(--c-violet)', fontSize: 14, marginLeft: 8, fontWeight: 400 }}>{code}</code>}</span>}
       open={!!apiId} onCancel={close} onOk={() => form.submit()} okText="บันทึกการแก้ไข" cancelText="ยกเลิก"
       confirmLoading={saving} okButtonProps={{ disabled: !data }} width={720} destroyOnHidden
     >
@@ -97,7 +97,7 @@ export default function RepairEditModal({ apiId, code, onClose, onSaved }: {
       {!data && !error && <Skeleton active paragraph={{ rows: 6 }} />}
       <Form form={form} layout="vertical" onFinish={submit} style={{ display: data ? undefined : 'none' }} data-testid="repair-edit-form">
         <Alert type="info" showIcon style={{ marginBottom: 14 }}
-          title={<span style={{ fontSize: 12 }}>แก้ไขข้อมูลครุภัณฑ์ที่ผู้แจ้งกรอกไม่ถูกต้อง — อาการที่แจ้ง ความเร่งด่วน และสถานะงานไม่เปลี่ยน · ระบบเก็บประวัติว่าใครแก้อะไรเมื่อไร</span>} />
+          title={<span style={{ fontSize: 14 }}>แก้ไขข้อมูลครุภัณฑ์ที่ผู้แจ้งกรอกไม่ถูกต้อง — อาการที่แจ้ง ความเร่งด่วน และสถานะงานไม่เปลี่ยน · ระบบเก็บประวัติว่าใครแก้อะไรเมื่อไร</span>} />
         <Row gutter={12}>
           <Col xs={24} md={12}>
             <Form.Item name="equipment_name" label="ชื่อครุภัณฑ์" rules={[{ required: true, whitespace: true, message: 'กรุณาระบุชื่อครุภัณฑ์' }, { max: 255 }]}>
@@ -150,14 +150,14 @@ export default function RepairEditModal({ apiId, code, onClose, onSaved }: {
         <Collapse size="small" ghost data-testid="repair-edit-history"
           items={[{
             key: 'h',
-            label: <Text style={{ fontSize: 12, color: 'var(--app-text-2)' }}><HistoryOutlined /> ประวัติการแก้ไข {data.history.length} ครั้ง</Text>,
+            label: <Text style={{ fontSize: 14, color: 'var(--ink-2)' }}><HistoryOutlined /> ประวัติการแก้ไข {data.history.length} ครั้ง</Text>,
             children: (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 220, overflowY: 'auto' }}>
                 {data.history.map(h => (
-                  <div key={h.id} style={{ fontSize: 12, padding: '6px 10px', borderRadius: 8, background: 'var(--app-bg)' }}>
-                    <div style={{ color: 'var(--app-text-3)' }}>{thaiDateTime(h.edited_at)} · {h.edited_by_name ?? '-'}</div>
+                  <div key={h.id} style={{ fontSize: 14, padding: '6px 10px', borderRadius: 8, background: 'var(--app-bg)' }}>
+                    <div style={{ color: 'var(--ink-2)' }}>{thaiDateTime(h.edited_at)} · {h.edited_by_name ?? '-'}</div>
                     {Object.entries(h.changes).map(([k, c]) => (
-                      <div key={k}><Text style={{ fontSize: 12, color: 'var(--app-text-2)' }}>{data.labels[k] ?? k}:</Text> <del style={{ color: 'var(--app-text-3)' }}>{nameOf(k, c.from)}</del> → <Text strong style={{ fontSize: 12 }}>{nameOf(k, c.to)}</Text></div>
+                      <div key={k}><Text style={{ fontSize: 14, color: 'var(--ink-2)' }}>{data.labels[k] ?? k}:</Text> <del style={{ color: 'var(--ink-2)' }}>{nameOf(k, c.from)}</del> → <Text strong style={{ fontSize: 14 }}>{nameOf(k, c.to)}</Text></div>
                     ))}
                   </div>
                 ))}

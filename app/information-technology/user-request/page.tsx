@@ -1,179 +1,53 @@
 'use client'
-import { useState, useMemo, useCallback, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
+// ขอรหัสผู้ใช้งานระบบ — รายการคำร้อง ออกรหัส/ปฏิเสธ/ยกเลิก (เฉพาะ IT) และสรุปภาพรวม
+import { useState, useMemo, useCallback, useEffect, useRef, type ReactNode } from 'react'
 import Cookies from 'js-cookie'
+import { Table, Typography, Button, Form, Input, Select, Space, Alert, Spin, App, Drawer, Dropdown } from 'antd'
 import {
-  Table, Tag, Card, Typography, Button, Form, Input,
-  Select, Row, Col, Descriptions, Space, Alert, Spin, Tooltip, App,
-  Tabs, Progress, Drawer, Avatar, Dropdown,
-} from 'antd'
-import Breadcrumb from '@/app/components/AppBreadcrumb'
-import {
-  HomeOutlined, KeyOutlined, PlusOutlined, EyeOutlined, UserOutlined,
-  IdcardOutlined, ReloadOutlined, SafetyCertificateOutlined,
-  CheckCircleOutlined, SearchOutlined, UnorderedListOutlined, DashboardOutlined,
-  ClockCircleOutlined, ApartmentOutlined, MoreOutlined, CloseCircleOutlined,
-  StopOutlined, PrinterOutlined,
+  HomeOutlined, KeyOutlined, PlusOutlined, EyeOutlined, IdcardOutlined, ReloadOutlined, SafetyCertificateOutlined,
+  SearchOutlined, UnorderedListOutlined, BarChartOutlined, MoreOutlined, CloseCircleOutlined, StopOutlined, PrinterOutlined,
 } from '@ant-design/icons'
-import { FaUserShield, FaHospital, FaBoxes, FaBed, FaBuilding, FaMoneyBillWave, FaWifi } from 'react-icons/fa'
+import { FaUserShield } from 'react-icons/fa'
+import Breadcrumb from '@/app/components/AppBreadcrumb'
 import Navbar from '@/app/components/Navbar'
-import { IT_STAFF_ROLES } from '@/app/lib/menuAccess'
-import { DashboardSkeleton } from '@/app/components/Skeleton'
-import EChart from '@/app/components/EChart'
-import { AppThemeProvider, useThemeMode } from '@/app/components/ThemeProvider'
-import { StatCard, gBtn, type Accent } from '@/app/components/StatCard'
 import { LicenseNoField, fetchLicenseRule, needsLicense, type LicenseRule } from '@/app/components/LicenseNoField'
 import { ConsentBox, fetchConsentTerm, printConsentForm, type ConsentTerm } from '@/app/components/UserConsent'
+import b from '@/app/components/board/board.module.css'
+import m from '@/app/components/clean.module.css'
+import { Stat, CleanTheme } from '@/app/components/CleanTheme'
+import { Dashboard } from './Dashboard'
+import {
+  CitizenId, ICON_MAP, STATUS, StatusPill, fmtDate, fmtDateTime, fullName, genPassword, useIsIt, waitDays,
+  type CredentialRequest, type DashboardData, type ReqStatus, type SystemOption, type SystemUser,
+} from './shared'
 
-const { Title, Text } = Typography
+const { Text } = Typography
 
-// ── Types ────────────────────────────────────────────────────────────────────
-
-type ReqStatus = 'pending' | 'issued' | 'rejected' | 'cancelled'
-
-// ผู้ใช้จาก /api/v1/users และ /api/v1/users/{id}/info
-interface SystemUser {
-  id: number
-  id_card?: string
-  employee_name?: string
-  pname?: string
-  fname?: string
-  lname?: string
-  username?: string
-  position_name?: string
-  mission_name?: string
-  major_name?: string
-  submajor_name?: string
-  user_type_name?: string
-  phone?: string
-}
-
-// ระบบที่เปิดให้ขอใช้งาน — จาก GET /systems
-interface SystemOption {
-  id: number
-  system_code: string
-  label: string
-  icon_key?: string
-  color?: string
-  requires_license?: boolean
-}
-
-// คำร้อง — จาก GET /api/v1/it/user-requests
-interface CredentialRequest {
-  id: number
-  request_no: string
-  request_date: string
-  requester_user_id?: number | null
-  requester_name: string
-  position_name?: string | null
-  department?: string | null
-  phone?: string | null
-  system_id: number
-  system_code?: string
-  system_name?: string
-  purpose?: string | null
-  license_type?: string | null
-  license_no?: string | null
-  consent_term_id?: number | null
-  consent_version?: string | null
-  consent_accepted_at?: string | null
-  consent_method?: 'self' | 'staff' | null
-  status: ReqStatus
-  issued_by?: string | null
-  issued_by_name?: string | null
-  issued_date?: string | null
-  notified_at?: string | null
-  note?: string | null
-}
-
-// แดชบอร์ด — จาก GET /dashboard
-interface DashboardData {
-  kpi: { total: number; pending: number; issued: number; rejected: number; issued_rate: number }
-  by_system: { system_code: string; system_name: string; count: number }[]
-  by_department: { department: string; count: number }[]
-  by_status: { status: string; count: number }[]
-  fiscal_by_system: {
-    fiscal_years: number[]
-    systems: { system_code: string; system_name: string; data: number[] }[]
-    total_line: number[]
-  }
-}
-
-// ── Master / config ──────────────────────────────────────────────────────────
-
-// map icon_key (จาก backend) → react-icons
-const ICON_MAP: Record<string, React.ReactNode> = {
-  hospital: <FaHospital />,
-  boxes: <FaBoxes />,
-  bed: <FaBed />,
-  building: <FaBuilding />,
-  money: <FaMoneyBillWave />,
-  wifi: <FaWifi />,
-}
-
-const statusConfig: Record<ReqStatus, { color: string; label: string }> = {
-  pending:   { color: 'orange',  label: 'รอออกรหัส' },
-  issued:    { color: 'success', label: 'ออกรหัสแล้ว' },
-  rejected:  { color: 'error',   label: 'ปฏิเสธ' },
-  cancelled: { color: 'default', label: 'ยกเลิก' },
-}
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
-
-const fullName = (u: SystemUser) =>
-  u.employee_name?.trim() || `${u.pname ?? ''}${u.fname ?? ''} ${u.lname ?? ''}`.trim()
-
-// บทบาท IT จาก cookie login — server ไม่เห็น cookie นี้ จึงเริ่มที่ false แล้วอ่านจริงฝั่งเบราว์เซอร์ (กัน hydration ไม่ตรง)
-const noSubscribe = () => () => {}
-const readIsIt = () => {
-  try {
-    const roles = JSON.parse(Cookies.get('user_data') || '{}').roles
-    return Array.isArray(roles) && roles.some(x => IT_STAFF_ROLES.includes(String(x).toUpperCase()))
-  } catch { return false }
-}
-
-// 1234567890123 → 1-2345-67890-12-3 (แสดงผล · ปุ่มคัดลอกได้ตัวเลขล้วนไว้วางในระบบปลายทาง)
-const fmtCitizenId = (v: string) => v.replace(/^(\d)(\d{4})(\d{5})(\d{2})(\d)$/, '$1-$2-$3-$4-$5')
-const CitizenId = ({ user, loading }: { user: SystemUser | null; loading: boolean }) => {
-  const id = user?.id_card?.trim()
-  if (id) {
-    return (
-      <Text strong style={{ fontSize: 16, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }} copyable={{ text: id, tooltips: ['คัดลอกเลข 13 หลัก', 'คัดลอกแล้ว'] }}>
-        {fmtCitizenId(id)}
-      </Text>
-    )
-  }
-  return loading ? <Text type="secondary">กำลังโหลด…</Text> : <Text type="danger">ไม่พบในทะเบียนบุคลากร</Text>
-}
-
-// สุ่มรหัสผ่านอ่านง่าย (ช่วยเจ้าหน้าที่ — ไม่มีอักขระกำกวม 0/O, 1/l)
-const genPassword = (len = 10) => {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789@#$%'
-  let out = ''
-  const rnd = typeof crypto !== 'undefined' && crypto.getRandomValues
-    ? () => crypto.getRandomValues(new Uint32Array(1))[0]
-    : () => Math.floor(Math.random() * 0xffffffff)
-  for (let i = 0; i < len; i++) out += chars[rnd() % chars.length]
-  return out
-}
-
-const fmtDate = (s?: string | null) => {
-  if (!s) return '-'
-  const d = new Date(s)
-  return isNaN(d.getTime()) ? s : d.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' })
-}
-
-const fmtDateTime = (s?: string | null) => {
-  if (!s) return '-'
-  const d = new Date(s)
-  return isNaN(d.getTime()) ? s : d.toLocaleString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
-
-// ── Page content ─────────────────────────────────────────────────────────────
+// ── ชิ้นส่วนแสดงผล ──
+const Item = ({ label, full, children }: { label: string; full?: boolean; children: ReactNode }) => <div className={full ? m.full : ''}><dt>{label}</dt><dd>{children}</dd></div>
+const required = (label: ReactNode, { required: on }: { required: boolean }) => <>{label}{on && <span className={m.req} aria-hidden>*</span>}</>
+const DrawerTitle = ({ title, sub }: { title: string; sub?: ReactNode }) => (
+  <div><div style={{ fontSize: 18, fontWeight: 700 }}>{title}</div>{sub && <div style={{ fontSize: 14, fontWeight: 400 }}>{sub}</div>}</div>
+)
+/** ช่อง username / password (ใช้ทั้งออกรหัสให้คำร้อง และ IT เพิ่มเอง) */
+const CredentialFields = ({ onRandom }: { onRandom: () => void }) => (
+  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0 16px' }}>
+    <Form.Item name="username" label="Username" rules={[{ required: true, message: 'กรุณากำหนด username' }]}>
+      <Input prefix={<IdcardOutlined />} placeholder="เช่น somsri.r" autoComplete="off" />
+    </Form.Item>
+    <Form.Item label="Password" required>
+      <Space.Compact style={{ width: '100%' }}>
+        <Form.Item name="password" noStyle rules={[{ required: true, message: 'กรุณากำหนด password' }]}>
+          <Input prefix={<KeyOutlined />} placeholder="รหัสผ่านที่ตั้งให้ผู้ใช้" autoComplete="off" aria-label="Password" />
+        </Form.Item>
+        <Button icon={<ReloadOutlined />} onClick={onRandom}>สุ่ม</Button>
+      </Space.Compact>
+    </Form.Item>
+  </div>
+)
 
 const PageContent = () => {
   const { message, modal } = App.useApp()
-  const { mode } = useThemeMode()
-  const isDark = mode === 'dark'
 
   // ผู้ดำเนินการ (จาก cookie login) — ส่งเป็น "id" ของผู้ใช้ ไม่ใช่ชื่อ/username
   const actor = useMemo(() => {
@@ -184,13 +58,18 @@ const PageContent = () => {
   }, [])
 
   // เจ้าหน้าที่ IT: เห็นเลขบัตรประชาชน + ออกรหัส/ปฏิเสธ/ยกเลิกได้ (หน้านี้ผู้ใช้ทั่วไปเปิดดูได้ · backend ตรวจซ้ำ)
-  const isIt = useSyncExternalStore(noSubscribe, readIsIt, () => false)
+  const isIt = useIsIt()
 
   const [systems, setSystems] = useState<SystemOption[]>([])
   const [requests, setRequests] = useState<CredentialRequest[]>([])
   const [listLoading, setListLoading] = useState(false)
   const [dashboard, setDashboard] = useState<DashboardData | null>(null)
+  const [dashFailed, setDashFailed] = useState(false)
+  const [total, setTotal] = useState(0)
+  const [tab, setTab] = useState<'list' | 'dashboard'>('list')
   const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<ReqStatus | null>(null)
+  const [systemFilter, setSystemFilter] = useState<number | null>(null)
 
   // ── Drawer: ออกรหัสให้คำร้อง ──
   const [issueOpen, setIssueOpen] = useState(false)
@@ -279,7 +158,7 @@ const PageContent = () => {
   ) : null
   const renderConsent = (r: CredentialRequest) => r.consent_accepted_at
     ? <>ยอมรับแล้ว (ฉบับ {r.consent_version ?? '-'}) · {fmtDateTime(r.consent_accepted_at)}<br />
-        <Text type="secondary" style={{ fontSize: 12 }}>{r.consent_method === 'staff' ? 'เจ้าหน้าที่บันทึกแทน — ให้ผู้ขอลงนามในแบบพิมพ์' : 'ผู้ขอยอมรับเองผ่านระบบ'}</Text></>
+        <Text type="secondary" style={{ fontSize: 14 }}>{r.consent_method === 'staff' ? 'เจ้าหน้าที่บันทึกแทน — ให้ผู้ขอลงนามในแบบพิมพ์' : 'ผู้ขอยอมรับเองผ่านระบบ'}</Text></>
     : <Text type="secondary">ไม่มี (คำร้องก่อนเริ่มใช้แบบยินยอม)</Text>
 
   // แถวเลขใบอนุญาตในรายละเอียด — แสดงเมื่อมีเลข หรือเป็นระบบ HIS (คำร้องเก่าที่ยังไม่มีเลข = เตือน)
@@ -292,9 +171,14 @@ const PageContent = () => {
   const loadRequests = useCallback(async () => {
     setListLoading(true)
     try {
-      const res = await fetch('/api/v1/it/user-requests?limit=200&sort=-request_date')
-      const data = await res.json()
-      setRequests((data?.data ?? []) as CredentialRequest[])
+      // คำร้องล่าสุด 200 รายการ + ที่ยังรอออกรหัส (งานค้างเก่าต้องไม่ตกหล่นจากรายการ)
+      const get = (q: string) => fetch(`/api/v1/it/user-requests?limit=200&sort=-request_date${q}`).then(x => x.json())
+      const [latest, waiting] = await Promise.all([get(''), get('&status=pending')])
+      if (!Array.isArray(latest?.data)) throw new Error()
+      const rows = new Map<number, CredentialRequest>()
+      for (const x of [...latest.data, ...(Array.isArray(waiting?.data) ? waiting.data : [])] as CredentialRequest[]) rows.set(x.id, x)
+      setRequests([...rows.values()])
+      setTotal(Number(latest.pagination?.total) || rows.size)
     } catch {
       message.error('โหลดรายการคำร้องไม่สำเร็จ')
     } finally {
@@ -307,15 +191,14 @@ const PageContent = () => {
       const res = await fetch('/api/v1/it/user-requests/dashboard')
       const data = await res.json()
       setDashboard((data?.data ?? null) as DashboardData | null)
+      setDashFailed(!data?.data)
     } catch {
-      // เงียบไว้ — แดชบอร์ดเป็นข้อมูลเสริม
+      setDashFailed(true)
     }
   }, [])
 
   useEffect(() => {
-    void loadSystems()
-    void loadRequests()
-    void loadDashboard()
+    void Promise.resolve().then(() => Promise.all([loadSystems(), loadRequests(), loadDashboard()]))
   }, [loadSystems, loadRequests, loadDashboard])
 
   const reloadAll = useCallback(() => {
@@ -323,126 +206,15 @@ const PageContent = () => {
     void loadDashboard()
   }, [loadRequests, loadDashboard])
 
-  // ── ค้นหา (client-side) ──
-  const filtered = useMemo(() => {
+  // ── กรอง (client-side) ──
+  // ค้นหา + ระบบ ก่อน แล้วนับตามสถานะ — ตัวเลขบนการ์ดจึงตรงกับรายการที่จะเห็นเมื่อกด
+  const matched = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return requests
-    return requests.filter(r =>
-      r.request_no.toLowerCase().includes(q) ||
-      r.requester_name.toLowerCase().includes(q) ||
-      (r.department ?? '').toLowerCase().includes(q) ||
-      (r.system_name ?? '').toLowerCase().includes(q) ||
-      (r.purpose ?? '').toLowerCase().includes(q)
-    )
-  }, [requests, search])
-
-  // ── สรุปสำหรับ list tab (คำนวณจากรายการที่โหลด) ──
-  const summary = useMemo(() => ({
-    pending: requests.filter(r => r.status === 'pending').length,
-    issued:  requests.filter(r => r.status === 'issued').length,
-    total:   requests.length,
-  }), [requests])
-
-  const axisBase = {
-    axisLine: { lineStyle: { color: 'rgba(148,163,184,0.3)' } },
-    axisLabel: { color: '#94a3b8' },
-    splitLine: { lineStyle: { color: 'rgba(148,163,184,0.12)' } },
-  }
-  const PURPLE = '#a78bfa'
-  const SYSTEM_COLORS = ['#a78bfa', '#22d3ee', '#10b981', '#f59e0b', '#f472b6', '#60a5fa', '#fb923c', '#c084fc']
-
-  // ── แดชบอร์ด: chart options (จาก dashboard API) ──
-  const statusPieOption = useMemo(() => {
-    const map: Record<string, { name: string; color: string }> = {
-      pending:   { name: 'รอออกรหัส',   color: '#f59e0b' },
-      issued:    { name: 'ออกรหัสแล้ว', color: '#10b981' },
-      rejected:  { name: 'ปฏิเสธ',       color: '#ef4444' },
-      cancelled: { name: 'ยกเลิก',       color: '#94a3b8' },
-    }
-    const rows = dashboard?.by_status ?? []
-    return {
-      tooltip: { trigger: 'item' },
-      legend: { bottom: 0, textStyle: { color: '#94a3b8' } },
-      series: [{
-        type: 'pie', radius: ['55%', '78%'], avoidLabelOverlap: false,
-        itemStyle: { borderRadius: 6, borderColor: 'transparent', borderWidth: 2 },
-        label: { show: true, formatter: '{b}\n{c}', color: '#64748b' },
-        data: rows.map(r => ({
-          value: r.count,
-          name: map[r.status]?.name ?? r.status,
-          itemStyle: { color: map[r.status]?.color ?? '#a78bfa' },
-        })),
-      }],
-    }
-  }, [dashboard])
-
-  const systemBarOption = useMemo(() => {
-    const rows = [...(dashboard?.by_system ?? [])].sort((a, b) => a.count - b.count)
-    return {
-      grid: { left: 8, right: 24, top: 16, bottom: 8, containLabel: true },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-      xAxis: { type: 'value', ...axisBase },
-      yAxis: { type: 'category', data: rows.map(r => r.system_name), ...axisBase },
-      series: [{
-        type: 'bar', barWidth: 16,
-        data: rows.map(r => r.count),
-        itemStyle: { color: PURPLE, borderRadius: [0, 6, 6, 0] },
-        label: { show: true, position: 'right', color: '#64748b' },
-      }],
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dashboard])
-
-  const deptBarOption = useMemo(() => {
-    const rows = [...(dashboard?.by_department ?? [])].sort((a, b) => a.count - b.count).slice(-6)
-    return {
-      grid: { left: 8, right: 24, top: 16, bottom: 8, containLabel: true },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-      xAxis: { type: 'value', ...axisBase },
-      yAxis: { type: 'category', data: rows.map(r => r.department), ...axisBase },
-      series: [{
-        type: 'bar', barWidth: 14,
-        data: rows.map(r => r.count),
-        itemStyle: { color: '#22d3ee', borderRadius: [0, 6, 6, 0] },
-        label: { show: true, position: 'right', color: '#64748b' },
-      }],
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dashboard])
-
-  const fiscalComboOption = useMemo(() => {
-    const f = dashboard?.fiscal_by_system
-    const years = f?.fiscal_years ?? []
-    const sys = f?.systems ?? []
-    return {
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-      legend: { top: 0, type: 'scroll', textStyle: { color: '#94a3b8', fontSize: 11 }, itemWidth: 14, itemHeight: 9, itemGap: 12 },
-      grid: { left: 8, right: 12, top: 44, bottom: 6, containLabel: true },
-      xAxis: { type: 'category', data: years.map(y => `ปีงบ ${y}`), ...axisBase, axisLabel: { color: '#94a3b8', fontSize: 11 } },
-      yAxis: [
-        { type: 'value', minInterval: 1, ...axisBase },
-        { type: 'value', name: 'รวม', minInterval: 1, position: 'right', axisLine: { lineStyle: { color: 'rgba(148,163,184,0.3)' } }, axisLabel: { color: '#94a3b8' }, splitLine: { show: false } },
-      ],
-      series: [
-        ...sys.map((s, i) => ({
-          name: s.system_name, type: 'bar', stack: 'system', barWidth: 26, yAxisIndex: 0,
-          data: s.data,
-          itemStyle: { color: SYSTEM_COLORS[i % SYSTEM_COLORS.length] },
-          emphasis: { focus: 'series' },
-        })),
-        {
-          name: 'จำนวนรวม', type: 'line', smooth: true, yAxisIndex: 1,
-          symbol: 'circle', symbolSize: 8,
-          data: f?.total_line ?? [],
-          lineStyle: { color: '#fbbf24', width: 3 },
-          itemStyle: { color: '#fbbf24' },
-          label: { show: true, position: 'top', color: '#fbbf24', fontWeight: 700 },
-          z: 10,
-        },
-      ],
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dashboard])
+    return requests.filter(r => (systemFilter == null || r.system_id === systemFilter) && (!q
+      || [r.request_no, r.requester_name, r.department, r.system_name, r.purpose].some(x => (x ?? '').toLowerCase().includes(q))))
+  }, [requests, search, systemFilter])
+  const filtered = useMemo(() => statusFilter ? matched.filter(r => r.status === statusFilter) : matched, [matched, statusFilter])
+  const countOf = (s: ReqStatus) => matched.filter(r => r.status === s).length
 
   // ── ดึงข้อมูลผู้ขอจาก /info (เพื่อแสดง + เอา id_card ไปทำ citizen_id) ──
   // เปิดคำร้องติดกันเร็ว ๆ: รับเฉพาะผลของคนล่าสุด ไม่ให้เลขบัตรของคนก่อนหน้ามาทับ
@@ -512,7 +284,7 @@ const PageContent = () => {
       } finally {
         setIssuing(false)
       }
-    })
+    }, () => { /* ช่องที่ไม่ครบแสดงข้อความใต้ช่องแล้ว */ })
   }
 
   // ── IT เพิ่มเอง ──
@@ -626,7 +398,7 @@ const PageContent = () => {
       } finally {
         setAdding(false)
       }
-    })
+    }, () => { /* ช่องที่ไม่ครบแสดงข้อความใต้ช่องแล้ว */ })
   }
 
   // ── ปฏิเสธ / ยกเลิกคำร้อง ──
@@ -662,311 +434,140 @@ const PageContent = () => {
 
   // ── columns ──
   const columns = [
+    // เลขลำดับตามรายการที่กรองอยู่ นับต่อเนื่องข้ามหน้า
+    { title: 'ลำดับ', key: 'no', width: 80, align: 'center' as const, render: (_: unknown, r: CredentialRequest) => <span className={m.index}>{filtered.indexOf(r) + 1}</span> },
     {
-      title: 'เลขที่คำร้อง', dataIndex: 'request_no', key: 'request_no', width: 150,
-      render: (v: string) => <Text style={{ color: '#a78bfa', fontWeight: 600 }}>{v}</Text>,
+      title: 'คำร้อง', key: 'request_no', width: 160,
+      render: (_: unknown, r: CredentialRequest) => <><div className={m.no}>{r.request_no}</div><div className={m.sub}>{fmtDate(r.request_date)}</div></>,
     },
-    { title: 'วันที่', dataIndex: 'request_date', key: 'request_date', width: 110, render: (v: string) => fmtDate(v) },
     {
       title: 'ผู้ขอ', key: 'requester',
-      render: (_: unknown, r: CredentialRequest) => (
-        <div>
-          <div style={{ fontWeight: 600 }}>{r.requester_name}</div>
-          <Text type="secondary" style={{ fontSize: 12 }}>{[r.position_name, r.department].filter(Boolean).join(' · ') || '-'}</Text>
-        </div>
-      ),
+      render: (_: unknown, r: CredentialRequest) => <><div className={m.strong}>{r.requester_name}</div><div className={m.sub}>{[r.position_name, r.department].filter(Boolean).join(' · ') || '-'}</div></>,
     },
-    { title: 'ระบบที่ขอใช้งาน', key: 'system', render: (_: unknown, r: CredentialRequest) => renderSystem(r) },
+    { title: 'ระบบที่ขอใช้งาน', key: 'system', width: 250, render: (_: unknown, r: CredentialRequest) => <span className={m.strong}>{renderSystem(r)}</span> },
     {
-      title: 'สถานะ', dataIndex: 'status', key: 'status', width: 120,
-      render: (v: ReqStatus) => <Tag color={statusConfig[v]?.color}>{statusConfig[v]?.label ?? v}</Tag>,
+      title: 'สถานะ', key: 'status', width: 170,
+      render: (_: unknown, r: CredentialRequest) => {
+        const days = r.status === 'pending' ? waitDays(r.request_date) : 0
+        return <><StatusPill status={r.status} />{r.status === 'pending' && <div className={m.sub} style={{ marginTop: 4 }}>{days ? `รอมา ${days} วัน` : 'ยื่นวันนี้'}</div>}</>
+      },
     },
     {
-      title: 'จัดการ', key: 'action', align: 'center' as const, width: 170,
-      render: (_: unknown, r: CredentialRequest) => r.status === 'pending' && isIt ? (
-        <Space size={4}>
-          <Button size="small" type="primary" icon={<KeyOutlined />} onClick={() => openIssue(r)}>
-            ออกรหัส
-          </Button>
-          <Dropdown
-            trigger={['click']}
-            menu={{
-              items: [
-                { key: 'reject', icon: <CloseCircleOutlined />, label: 'ปฏิเสธคำร้อง', danger: true, onClick: () => confirmAction(r, 'reject') },
-                { key: 'cancel', icon: <StopOutlined />, label: 'ยกเลิกคำร้อง', onClick: () => confirmAction(r, 'cancel') },
-                ...(r.consent_term_id ? [{ key: 'print', icon: <PrinterOutlined />, label: 'พิมพ์แบบยินยอม', onClick: () => void handlePrintConsent(r) }] : []),
-              ],
-            }}
-          >
-            <Button size="small" icon={<MoreOutlined />} />
-          </Dropdown>
-        </Space>
-      ) : (
-        <Space size={4}>
-          <Button size="small" icon={<EyeOutlined />} onClick={() => openView(r)}>
-            ดูรายละเอียด
-          </Button>
-          {r.consent_term_id && (
-            <Tooltip title="พิมพ์แบบยินยอม">
-              <Button size="small" icon={<PrinterOutlined />} onClick={() => void handlePrintConsent(r)} />
-            </Tooltip>
-          )}
-        </Space>
-      ),
+      title: 'จัดการ', key: 'action', width: 190,
+      render: (_: unknown, r: CredentialRequest) => {
+        const pending = r.status === 'pending' && isIt
+        const more = [
+          ...(pending ? [{ key: 'view', icon: <EyeOutlined />, label: 'ดูรายละเอียด', onClick: () => openView(r) }] : []),
+          ...(r.consent_term_id ? [{ key: 'print', icon: <PrinterOutlined />, label: 'พิมพ์แบบยินยอม', onClick: () => void handlePrintConsent(r) }] : []),
+          ...(pending ? [
+            { key: 'cancel', icon: <StopOutlined />, label: 'ยกเลิกคำร้อง', onClick: () => confirmAction(r, 'cancel') },
+            { key: 'reject', icon: <CloseCircleOutlined />, label: 'ปฏิเสธคำร้อง', danger: true, onClick: () => confirmAction(r, 'reject') },
+          ] : []),
+        ]
+        return (
+          <Space size={8}>
+            {pending
+              ? <Button type="primary" icon={<KeyOutlined />} onClick={() => openIssue(r)}>ออกรหัส</Button>
+              : <Button icon={<EyeOutlined />} onClick={() => openView(r)}>รายละเอียด</Button>}
+            {more.length > 0 && <Dropdown trigger={['click']} menu={{ items: more }}><Button icon={<MoreOutlined />} aria-label={`คำสั่งเพิ่มเติมของ ${r.request_no}`} /></Dropdown>}
+          </Space>
+        )
+      },
     },
   ]
-
-  // ── แดชบอร์ด ──
-  const kpiData = dashboard?.kpi
-  const issuedRate = kpiData?.issued_rate ?? 0
-  const kpis: { label: string; value: ReactNode; icon: ReactNode; accent: Accent }[] = [
-    { label: 'คำร้องทั้งหมด', value: kpiData?.total ?? summary.total,     icon: <UnorderedListOutlined />, accent: 'violet' },
-    { label: 'รอออกรหัส',     value: kpiData?.pending ?? summary.pending, icon: <ClockCircleOutlined />,   accent: 'amber' },
-    { label: 'ออกรหัสแล้ว',   value: kpiData?.issued ?? summary.issued,   icon: <CheckCircleOutlined />,   accent: 'emerald' },
-    { label: 'ปฏิเสธ',        value: kpiData?.rejected ?? 0,              icon: <CloseCircleOutlined />,   accent: 'rose' },
-  ]
-
-  const DashboardPanel = () => {
-    if (!dashboard) {
-      return <DashboardSkeleton />
-    }
-    return (
-      <div>
-        <Row gutter={[16, 16]} className="mb-6">
-          {kpis.map((k, i) => (
-            <Col xs={12} md={6} key={i}>
-              <StatCard accent={k.accent} isDark={isDark} label={k.label} value={k.value} icon={k.icon} />
-            </Col>
-          ))}
-        </Row>
-
-        <Row gutter={[16, 16]} className="mb-4">
-          <Col xs={24} md={12}>
-            <Card
-              variant="borderless"
-              className="rounded-xl h-full"
-              title={<span><DashboardOutlined style={{ color: '#a78bfa', marginRight: 8 }} />สรุปตามปีงบประมาณ (5 ปีย้อนหลัง): ระบบที่ขอ และ จำนวนรวม</span>}
-            >
-              <EChart option={fiscalComboOption} height={300} showToolbar />
-            </Card>
-          </Col>
-
-          <Col xs={24} md={6}>
-            <Card variant="borderless" className="rounded-xl h-full" title={<span><SafetyCertificateOutlined style={{ color: '#a78bfa', marginRight: 8 }} />อัตราการออกรหัส</span>}>
-              <div className="flex flex-col items-center justify-center h-full" style={{ paddingTop: 8 }}>
-                <Progress
-                  type="dashboard"
-                  percent={Math.round(issuedRate)}
-                  strokeColor={{ '0%': '#a78bfa', '100%': '#10b981' }}
-                  format={(p) => <span style={{ color: '#10b981', fontWeight: 700 }}>{p}%</span>}
-                />
-                <Text type="secondary" className="mt-2 text-center">
-                  ออกรหัสแล้ว {kpiData?.issued ?? 0} จาก {kpiData?.total ?? 0} คำร้อง
-                </Text>
-              </div>
-            </Card>
-          </Col>
-
-          <Col xs={24} md={6}>
-            <Card variant="borderless" className="rounded-xl h-full" title="สัดส่วนสถานะคำร้อง">
-              <EChart option={statusPieOption} height={300} />
-            </Card>
-          </Col>
-        </Row>
-
-        <Row gutter={[16, 16]}>
-          <Col xs={24} md={12}>
-            <Card variant="borderless" className="rounded-xl h-full" title={<span><ApartmentOutlined style={{ color: '#a78bfa', marginRight: 8 }} />คำร้องตามระบบที่ขอใช้งาน</span>}>
-              <EChart option={systemBarOption} height={Math.max(240, (dashboard.by_system?.length ?? 0) * 36)} />
-            </Card>
-          </Col>
-
-          <Col xs={24} md={12}>
-            <Card variant="borderless" className="rounded-xl h-full" title={<span><UserOutlined style={{ color: '#22d3ee', marginRight: 8 }} />หน่วยงานที่ขอมากที่สุด</span>}>
-              <EChart option={deptBarOption} height={Math.max(240, Math.min(6, dashboard.by_department?.length ?? 0) * 38)} />
-            </Card>
-          </Col>
-        </Row>
-      </div>
-    )
-  }
 
   return (
-    <div className="min-h-screen bg-app-bg">
+    <div className={`min-h-screen bg-app-bg text-app-text ${m.page}`}>
       <Navbar />
-      <div className="p-6 md:p-8">
+      <main className="p-6 md:p-8" style={{ maxWidth: 1500, margin: '0 auto' }}>
         <Breadcrumb
+          className="mb-6"
           items={[
             { href: '/home', title: <><HomeOutlined /> หน้าหลัก</> },
             { title: 'งานคอมพิวเตอร์และเทคโนโลยีสารสนเทศ' },
             { title: 'ขอรหัสผู้ใช้งานระบบ' },
           ]}
-          className="mb-6"
         />
 
-        <div className="mb-8 flex items-start justify-between flex-wrap gap-4">
+        <section className={b.hero} aria-labelledby="ur-title">
           <div>
-            <Title level={2} className="m-0" style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#a78bfa' }}>
-              <FaUserShield /> ขอรหัสผู้ใช้งานระบบ
-            </Title>
-            <Text type="secondary">ออกบัญชีผู้ใช้ให้บุคลากร — ส่ง username / password ผ่านหมอพร้อม (ไม่บันทึกรหัสในระบบ)</Text>
+            <h1 id="ur-title" className={m.title}><FaUserShield />ขอรหัสผู้ใช้งานระบบ</h1>
+            <p className={b.heroLead} style={{ marginBottom: 0, maxWidth: '62ch' }}>
+              {isIt
+                ? 'ออกบัญชีผู้ใช้ให้บุคลากร แล้วส่ง username และ password ผ่านหมอพร้อม ระบบไม่เก็บรหัสผ่านไว้'
+                : 'ติดตามคำร้องขอรหัส ยื่นคำร้องใหม่ได้ที่หน้าหลัก เมนู "ขอรหัสผู้ใช้งาน" รหัสจะส่งให้ผ่านหมอพร้อม'}
+            </p>
           </div>
-          {isIt && <Button type="primary" icon={<PlusOutlined />} size="large" style={gBtn('#7c3aed', '#a855f7')} className="transition-all duration-200 hover:-translate-y-px hover:brightness-110" onClick={openAdd}>
-            เพิ่ม (IT ออกรหัสเอง)
-          </Button>}
+          {isIt && <div className={m.heroSide}><Button size="large" icon={<PlusOutlined />} className={m.cta} onClick={openAdd}>ออกรหัสให้บุคลากร</Button></div>}
+        </section>
+
+        <div className={m.nav} role="group" aria-label="มุมมอง">
+          {([['list', <UnorderedListOutlined key="i" />, 'รายการคำร้อง'], ['dashboard', <BarChartOutlined key="i" />, 'สรุปภาพรวม']] as const).map(([k, icon, label]) => (
+            <button key={k} type="button" className={`${m.tab} ${tab === k ? m.tabOn : ''}`} aria-pressed={tab === k} onClick={() => setTab(k)}>{icon}{label}</button>
+          ))}
         </div>
 
-        <Tabs
-          defaultActiveKey="list"
-          size="large"
-          items={[
-            {
-              key: 'list',
-              label: <span><UnorderedListOutlined /> รายการคำร้อง</span>,
-              children: (
-                <>
-                  <Row gutter={16} className="mb-6">
-                    {[
-                      { label: 'รอออกรหัส',   count: summary.pending, color: '#f59e0b' },
-                      { label: 'ออกรหัสแล้ว', count: summary.issued,  color: '#10b981' },
-                      { label: 'ทั้งหมด',     count: summary.total,   color: '#7c3aed' },
-                    ].map((s, i) => (
-                      <Col xs={8} key={i}>
-                        <Card variant="borderless" className="rounded-xl text-center">
-                          <div style={{ fontSize: 32, fontWeight: 700, color: s.color }}>{s.count}</div>
-                          <Text type="secondary">{s.label}</Text>
-                        </Card>
-                      </Col>
-                    ))}
-                  </Row>
-
-                  <Card variant="borderless" className="rounded-xl">
-                    <div className="mb-4 flex items-center gap-2" style={{ maxWidth: 480 }}>
-                      <Input
-                        allowClear
-                        prefix={<SearchOutlined />}
-                        placeholder="ค้นหา เลขที่คำร้อง / ชื่อ / หน่วยงาน / ระบบ / วัตถุประสงค์"
-                        value={search}
-                        onChange={e => setSearch(e.target.value)}
-                      />
-                      <Tooltip title="โหลดใหม่">
-                        <Button icon={<ReloadOutlined />} onClick={() => loadRequests()} />
-                      </Tooltip>
-                    </div>
-                    <Table
-                      columns={columns}
-                      dataSource={filtered}
-                      rowKey="id"
-                      loading={listLoading}
-                      pagination={{ pageSize: 10 }}
-                      scroll={{ x: 1000 }}
-                    />
-                  </Card>
-                </>
-              ),
-            },
-            {
-              key: 'dashboard',
-              label: <span><DashboardOutlined /> แดชบอร์ด</span>,
-              children: <DashboardPanel />,
-            },
-          ]}
-        />
-      </div>
+        {tab === 'dashboard' ? <Dashboard data={dashboard} failed={dashFailed} /> : (
+          <>
+            <div className={`${m.card} ${m.stats}`}>
+              <Stat tone="teal" value={matched.length} label="ทุกสถานะ" on={statusFilter === null} onClick={() => setStatusFilter(null)} />
+              {(Object.keys(STATUS) as ReqStatus[]).map(k => (
+                <Stat key={k} tone={STATUS[k].tone} value={countOf(k)} label={STATUS[k].label} on={statusFilter === k} onClick={() => setStatusFilter(statusFilter === k ? null : k)} />
+              ))}
+            </div>
+            <div className={m.card}>
+            <div className={m.toolbar}>
+              <Input allowClear className={m.search} prefix={<SearchOutlined />} placeholder="ค้นหาเลขที่ ชื่อ หน่วยงาน ระบบ" aria-label="ค้นหาคำร้อง" value={search} onChange={e => setSearch(e.target.value)} />
+              <Select
+                allowClear style={{ flex: '0 1 240px', minWidth: 180 }} placeholder="ทุกระบบ" aria-label="กรองตามระบบ"
+                options={systemSelectOptions} value={systemFilter ?? undefined} onChange={(v?: number) => setSystemFilter(v ?? null)}
+              />
+              <Button icon={<ReloadOutlined />} loading={listLoading} onClick={reloadAll}>โหลดใหม่</Button>
+              <span className={m.found}>พบ {filtered.length.toLocaleString('th-TH')} คำร้อง</span>
+            </div>
+            {total > requests.length && <p className={m.note} style={{ padding: '0 22px 14px' }}>แสดงคำร้องล่าสุด 200 รายการ และคำร้องที่รอออกรหัส จากทั้งหมด {total.toLocaleString('th-TH')} คำร้อง</p>}
+            <Table
+              className={m.table} columns={columns} dataSource={filtered} rowKey="id" loading={listLoading}
+              pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }} scroll={{ x: 1080 }}
+              locale={{ emptyText: <div className={m.empty}>{requests.length ? 'ไม่พบคำร้องตามเงื่อนไข' : 'ยังไม่มีคำร้อง'}</div> }}
+            />
+            </div>
+          </>
+        )}
+      </main>
 
       {/* ─── Drawer: ออกรหัสให้คำร้อง ─── */}
       <Drawer
-        title={
-          <div className="flex items-center gap-3">
-            <div className="flex items-center justify-center rounded-lg"
-              style={{ width: 36, height: 36, backgroundColor: '#7c3aed20', color: '#a78bfa' }}>
-              <KeyOutlined />
-            </div>
-            <div>
-              <div style={{ fontWeight: 600 }}>ออกรหัสผู้ใช้งาน</div>
-              <Text type="secondary" style={{ fontSize: 12 }}>คำร้อง {selected?.request_no}</Text>
-            </div>
-          </div>
-        }
-        size="large"
-        open={issueOpen}
-        onClose={() => setIssueOpen(false)}
-        styles={{ body: { paddingBottom: 80 } }}
-        extra={
-          <Space>
-            <Button onClick={() => setIssueOpen(false)}>ยกเลิก</Button>
+        rootClassName={m.drawer} size={680} open={issueOpen} onClose={() => setIssueOpen(false)}
+        title={<DrawerTitle title="ออกรหัสผู้ใช้งาน" sub={`คำร้อง ${selected?.request_no ?? ''}`} />}
+        footer={
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10 }}>
             {printConsentBtn(selected)}
-            <Button type="primary" icon={<SafetyCertificateOutlined />} loading={issuing} onClick={handleIssue}>
-              ออกรหัส + ส่งหมอพร้อม
-            </Button>
-          </Space>
+            <Button onClick={() => setIssueOpen(false)}>ปิด</Button>
+            <Button type="primary" icon={<SafetyCertificateOutlined />} loading={issuing} onClick={handleIssue}>ออกรหัสและส่งหมอพร้อม</Button>
+          </div>
         }
       >
         {selected && (
           <>
-            <div className="text-xs font-semibold text-app-text-2 uppercase tracking-wider mb-3">
-              <Space size={6}><UserOutlined /> ข้อมูลผู้ขอ {requesterLoading && <Spin size="small" />}</Space>
+            <div className={m.who}>
+              <b>{requesterDetail ? fullName(requesterDetail) : selected.requester_name}</b> {requesterLoading && <Spin size="small" />}
+              <div className={m.sub}>{[requesterDetail?.position_name ?? selected.position_name, requesterDetail?.mission_name ?? requesterDetail?.major_name ?? selected.department].filter(Boolean).join(' · ') || '-'}</div>
+              <dl className={m.dl}>
+                {isIt && <Item label="เลขบัตรประชาชน"><CitizenId user={requesterDetail} loading={requesterLoading} /></Item>}
+                <Item label="ระบบที่ขอ">{renderSystem(selected)}</Item>
+                <Item label="เบอร์โทร">{requesterDetail?.phone ?? selected.phone ?? '-'}</Item>
+                {renderLicense(selected) && <Item label="เลขใบอนุญาต">{renderLicense(selected)}</Item>}
+                <Item label="วัตถุประสงค์" full>{selected.purpose || '-'}</Item>
+                <Item label="แบบยินยอม" full>{renderConsent(selected)}</Item>
+              </dl>
             </div>
-            <Card
-              variant="borderless"
-              className="rounded-xl mb-4"
-              styles={{ body: { padding: 16 } }}
-              style={{ background: 'var(--app-surface)', border: '1px solid var(--app-border)' }}
-            >
-              <div className="flex items-center gap-3 mb-3">
-                <Avatar size={48} style={{ backgroundColor: '#7c3aed' }} icon={<UserOutlined />} />
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 16 }}>
-                    {requesterDetail ? fullName(requesterDetail) : selected.requester_name}
-                  </div>
-                  <Text type="secondary" style={{ fontSize: 13 }}>
-                    {requesterDetail?.position_name ?? selected.position_name ?? '-'}
-                  </Text>
-                </div>
-              </div>
-              <Descriptions column={1} size="small" styles={{ label: { width: 110 } }}>
-                {isIt && <Descriptions.Item label="เลขบัตร ปชช."><CitizenId user={requesterDetail} loading={requesterLoading} /></Descriptions.Item>}
-                <Descriptions.Item label="ระบบที่ขอ">{renderSystem(selected)}</Descriptions.Item>
-                {renderLicense(selected) && <Descriptions.Item label="เลขใบอนุญาต">{renderLicense(selected)}</Descriptions.Item>}
-                <Descriptions.Item label="แบบยินยอม">{renderConsent(selected)}</Descriptions.Item>
-                <Descriptions.Item label="หน่วยงาน">
-                  {requesterDetail?.mission_name ?? requesterDetail?.major_name ?? selected.department ?? '-'}
-                </Descriptions.Item>
-                <Descriptions.Item label="เบอร์โทร">{requesterDetail?.phone ?? selected.phone ?? '-'}</Descriptions.Item>
-                <Descriptions.Item label="วัตถุประสงค์">{selected.purpose ?? '-'}</Descriptions.Item>
-              </Descriptions>
-            </Card>
-
-            <Alert
-              type="info" showIcon className="mb-4"
-              title="กรอก username / password ที่สร้างไว้ในระบบปลายทาง"
-              description="ระบบจะส่งให้ผู้ใช้ผ่านหมอพร้อมทันที — ไม่มีการบันทึกรหัสผ่านลงฐานข้อมูล"
-            />
-
-            <div className="text-xs font-semibold text-app-text-2 uppercase tracking-wider mb-3">รายละเอียดการออกรหัส</div>
-            <Form form={issueForm} layout="vertical" requiredMark="optional">
-              <Row gutter={16}>
-                <Col xs={24} md={12}>
-                  <Form.Item name="username" label="Username" rules={[{ required: true, message: 'กรุณากำหนด username' }]}>
-                    <Input prefix={<IdcardOutlined />} placeholder="เช่น somsri.r" />
-                  </Form.Item>
-                </Col>
-                <Col xs={24} md={12}>
-                  <Form.Item name="password" label="Password" rules={[{ required: true, message: 'กรุณากำหนด password' }]}>
-                    <Input
-                      prefix={<KeyOutlined />}
-                      placeholder="รหัสผ่านที่ตั้งให้ผู้ใช้"
-                      suffix={
-                        <Tooltip title="สุ่มรหัสผ่าน">
-                          <ReloadOutlined onClick={() => issueForm.setFieldValue('password', genPassword())} style={{ cursor: 'pointer', color: '#a78bfa' }} />
-                        </Tooltip>
-                      }
-                    />
-                  </Form.Item>
-                </Col>
-              </Row>
-              <Form.Item name="note" label="หมายเหตุ (ถ้ามี)">
-                <Input.TextArea rows={2} placeholder="เช่น สิทธิ์การใช้งาน / ข้อกำหนดเพิ่มเติม" />
+            <h3>รหัสที่ออกให้</h3>
+            <p className={m.note} style={{ margin: '0 0 14px' }}>กรอก username และ password ที่สร้างไว้ในระบบปลายทาง ระบบจะส่งให้ผู้ขอผ่านหมอพร้อมทันที และไม่บันทึกรหัสผ่านลงฐานข้อมูล</p>
+            <Form form={issueForm} layout="vertical" requiredMark={required}>
+              <CredentialFields onRandom={() => issueForm.setFieldValue('password', genPassword())} />
+              <Form.Item name="note" label="หมายเหตุ">
+                <Input.TextArea rows={2} placeholder="เช่น สิทธิ์การใช้งาน หรือข้อกำหนดเพิ่มเติม" />
               </Form.Item>
             </Form>
           </>
@@ -975,108 +576,48 @@ const PageContent = () => {
 
       {/* ─── Drawer: IT เพิ่มเอง ─── */}
       <Drawer
-        title={
-          <div className="flex items-center gap-3">
-            <div className="flex items-center justify-center rounded-lg"
-              style={{ width: 36, height: 36, backgroundColor: '#7c3aed20', color: '#a78bfa' }}>
-              <PlusOutlined />
-            </div>
-            <div>
-              <div style={{ fontWeight: 600 }}>เพิ่มและออกรหัสผู้ใช้งาน</div>
-              <Text type="secondary" style={{ fontSize: 12 }}>โดยเจ้าหน้าที่ไอที</Text>
-            </div>
+        rootClassName={m.drawer} size={680} open={addOpen} onClose={() => setAddOpen(false)}
+        title={<DrawerTitle title="ออกรหัสให้บุคลากร" sub="เจ้าหน้าที่ IT สร้างคำร้องแทนและออกรหัสทันที" />}
+        footer={
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10 }}>
+            <Button onClick={() => setAddOpen(false)}>ปิด</Button>
+            <Button type="primary" icon={<SafetyCertificateOutlined />} loading={adding} onClick={handleAdd}>บันทึกและส่งหมอพร้อม</Button>
           </div>
         }
-        size="large"
-        open={addOpen}
-        onClose={() => setAddOpen(false)}
-        styles={{ body: { paddingBottom: 80 } }}
-        extra={
-          <Space>
-            <Button onClick={() => setAddOpen(false)}>ยกเลิก</Button>
-            <Button type="primary" icon={<SafetyCertificateOutlined />} loading={adding} onClick={handleAdd}>
-              บันทึก + ส่งหมอพร้อม
-            </Button>
-          </Space>
-        }
       >
-        <Form form={addForm} layout="vertical" requiredMark="optional">
-          <div className="text-xs font-semibold text-app-text-2 uppercase tracking-wider mb-3">เลือกบุคลากร</div>
-          <Form.Item name="userId" label="ค้นหาบุคลากร (ดึงข้อมูลจากระบบ)" rules={[{ required: true, message: 'กรุณาเลือกบุคลากร' }]}>
+        <Form form={addForm} layout="vertical" requiredMark={required}>
+          <Form.Item name="userId" label="บุคลากร" rules={[{ required: true, message: 'กรุณาเลือกบุคลากร' }]}>
             <Select
-              showSearch
-              allowClear
-              loading={usersLoading}
-              placeholder="พิมพ์ชื่อ-นามสกุลเพื่อค้นหา"
+              showSearch={{ optionFilterProp: 'label' }} allowClear loading={usersLoading} placeholder="พิมพ์ชื่อหรือนามสกุลเพื่อค้นหา"
               onChange={onPickUser}
-              onClear={() => void onPickUser(undefined)}
-              filterOption={(input, opt) => String(opt?.label ?? '').toLowerCase().includes(input.toLowerCase())}
               notFoundContent={usersLoading ? <Spin size="small" /> : 'ไม่พบข้อมูล'}
               options={users.map(u => {
                 const dept = u.mission_name ?? u.major_name
-                return {
-                  value: u.id,
-                  label: `${fullName(u)}${u.position_name ? ' · ' + u.position_name : ''}${dept ? ' · ' + dept : ''}`,
-                }
+                return { value: u.id, label: `${fullName(u)}${u.position_name ? ' · ' + u.position_name : ''}${dept ? ' · ' + dept : ''}` }
               })}
             />
           </Form.Item>
 
           {pickedUser && (
-            <Card
-              variant="borderless"
-              className="rounded-xl mb-4"
-              styles={{ body: { padding: 16 } }}
-              style={{ background: 'var(--app-surface)', border: '1px solid var(--app-border)' }}
-            >
-              <div className="flex items-center gap-3 mb-3">
-                <Avatar size={48} style={{ backgroundColor: '#7c3aed' }} icon={<UserOutlined />} />
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 700, fontSize: 16 }}>
-                    {fullName(pickedUser)}
-                    {pickedLoading && <Spin size="small" style={{ marginLeft: 8 }} />}
-                  </div>
-                  <Text type="secondary" style={{ fontSize: 13 }}>{pickedUser.position_name ?? '-'}</Text>
-                </div>
-              </div>
-              <Descriptions column={1} size="small" styles={{ label: { width: 110 } }}>
-                {isIt && <Descriptions.Item label="เลขบัตร ปชช."><CitizenId user={pickedUser} loading={pickedLoading} /></Descriptions.Item>}
-                <Descriptions.Item label="ภารกิจ/สังกัด">{pickedUser.mission_name ?? '-'}</Descriptions.Item>
-                <Descriptions.Item label="กลุ่มงาน">{pickedUser.major_name ?? '-'}</Descriptions.Item>
-                <Descriptions.Item label="ตำแหน่ง">{pickedUser.position_name ?? '-'}</Descriptions.Item>
-                {pickedUser.submajor_name && <Descriptions.Item label="งาน">{pickedUser.submajor_name}</Descriptions.Item>}
-                <Descriptions.Item label="ประเภทบุคลากร">{pickedUser.user_type_name ?? '-'}</Descriptions.Item>
-              </Descriptions>
-            </Card>
+            <div className={m.who} style={{ marginBottom: 20 }}>
+              <b>{fullName(pickedUser)}</b> {pickedLoading && <Spin size="small" />}
+              <div className={m.sub}>{pickedUser.position_name ?? '-'}</div>
+              <dl className={m.dl}>
+                {isIt && <Item label="เลขบัตรประชาชน"><CitizenId user={pickedUser} loading={pickedLoading} /></Item>}
+                <Item label="ประเภทบุคลากร">{pickedUser.user_type_name ?? '-'}</Item>
+                <Item label="กลุ่มภารกิจ">{pickedUser.mission_name ?? '-'}</Item>
+                <Item label="กลุ่มงาน">{[pickedUser.major_name, pickedUser.submajor_name].filter(Boolean).join(' · ') || '-'}</Item>
+              </dl>
+            </div>
           )}
 
-          <div className="text-xs font-semibold text-app-text-2 uppercase tracking-wider mb-3 mt-2">รายละเอียดการออกรหัส</div>
           <Form.Item name="system_id" label="ระบบที่ขอใช้งาน" rules={[{ required: true, message: 'กรุณาเลือกระบบ' }]}>
-            <Select options={systemSelectOptions} optionLabelProp="label" allowClear placeholder="เลือกระบบ" />
+            <Select options={systemSelectOptions} allowClear placeholder="เลือกระบบ" />
           </Form.Item>
           {addLicenseRule && needsLicense(addLicenseRule, addSystemId) && (
             <LicenseNoField rule={addLicenseRule} systemName={systemById[addSystemId!]?.label} />
           )}
-          <Row gutter={16}>
-            <Col xs={24} md={12}>
-              <Form.Item name="username" label="Username" rules={[{ required: true, message: 'กรุณากำหนด username' }]}>
-                <Input prefix={<IdcardOutlined />} placeholder="เช่น somsri.r" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item name="password" label="Password" rules={[{ required: true, message: 'กรุณากำหนด password' }]}>
-                <Input
-                  prefix={<KeyOutlined />}
-                  placeholder="รหัสผ่านที่ตั้งให้ผู้ใช้"
-                  suffix={
-                    <Tooltip title="สุ่มรหัสผ่าน">
-                      <ReloadOutlined onClick={() => addForm.setFieldValue('password', genPassword())} style={{ cursor: 'pointer', color: '#a78bfa' }} />
-                    </Tooltip>
-                  }
-                />
-              </Form.Item>
-            </Col>
-          </Row>
+          <CredentialFields onRandom={() => addForm.setFieldValue('password', genPassword())} />
           <Form.Item name="purpose" label="วัตถุประสงค์ / หมายเหตุ">
             <Input.TextArea rows={2} placeholder="เช่น ออกรหัสให้บุคลากรใหม่" />
           </Form.Item>
@@ -1086,52 +627,31 @@ const PageContent = () => {
 
       {/* ─── Drawer: ดูรายละเอียดคำร้อง ─── */}
       <Drawer
-        title={
-          <div className="flex items-center gap-3">
-            <div className="flex items-center justify-center rounded-lg"
-              style={{ width: 36, height: 36, backgroundColor: '#10b98120', color: '#10b981' }}>
-              <CheckCircleOutlined />
-            </div>
-            <div>
-              <div style={{ fontWeight: 600 }}>รายละเอียดคำร้อง</div>
-              <Text type="secondary" style={{ fontSize: 12 }}>{selected?.requester_name}</Text>
-            </div>
-          </div>
-        }
-        open={viewOpen}
-        onClose={() => setViewOpen(false)}
-        size="large"
-        styles={{ body: { paddingBottom: 80 } }}
-        extra={<Space>{printConsentBtn(selected)}<Button onClick={() => setViewOpen(false)}>ปิด</Button></Space>}
+        rootClassName={m.drawer} size={680} open={viewOpen} onClose={() => setViewOpen(false)}
+        title={<DrawerTitle title="รายละเอียดคำร้อง" sub={selected?.request_no} />}
+        footer={<div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>{printConsentBtn(selected)}<Button onClick={() => setViewOpen(false)}>ปิด</Button></div>}
       >
         {selected && (
           <>
             {selected.status === 'issued' && (
               <Alert
-                type="success" showIcon className="mb-4"
-                title="ออกรหัสและแจ้งผ่านหมอพร้อมแล้ว"
-                description={`ส่งเมื่อ ${fmtDateTime(selected.notified_at)} · ไม่มีการเก็บรหัสผ่านในระบบ`}
+                type="success" showIcon style={{ marginBottom: 16 }} title="ออกรหัสและแจ้งผ่านหมอพร้อมแล้ว"
+                description={`ส่งเมื่อ ${fmtDateTime(selected.notified_at)} ระบบไม่เก็บรหัสผ่านไว้`}
               />
             )}
-            <Descriptions bordered column={1} size="small">
-              <Descriptions.Item label="เลขที่คำร้อง">{selected.request_no}</Descriptions.Item>
-              <Descriptions.Item label="วันที่ยื่น">{fmtDate(selected.request_date)}</Descriptions.Item>
-              <Descriptions.Item label="ผู้ขอ">{selected.requester_name}</Descriptions.Item>
-              <Descriptions.Item label="ตำแหน่ง">{selected.position_name ?? '-'}</Descriptions.Item>
-              <Descriptions.Item label="หน่วยงาน">{selected.department ?? '-'}</Descriptions.Item>
-              <Descriptions.Item label="ระบบที่ใช้งาน">{renderSystem(selected)}</Descriptions.Item>
-              {renderLicense(selected) && <Descriptions.Item label="เลขใบอนุญาตประกอบวิชาชีพ">{renderLicense(selected)}</Descriptions.Item>}
-              <Descriptions.Item label="แบบยินยอม">{renderConsent(selected)}</Descriptions.Item>
-              <Descriptions.Item label="วัตถุประสงค์">{selected.purpose ?? '-'}</Descriptions.Item>
-              <Descriptions.Item label="สถานะ"><Tag color={statusConfig[selected.status]?.color}>{statusConfig[selected.status]?.label}</Tag></Descriptions.Item>
-              {selected.status === 'issued' && (
-                <>
-                  <Descriptions.Item label="ออกรหัสโดย">{selected.issued_by ?? '-'} · {fmtDate(selected.issued_date)}</Descriptions.Item>
-                  <Descriptions.Item label="แจ้งหมอพร้อมเมื่อ">{fmtDateTime(selected.notified_at)}</Descriptions.Item>
-                </>
-              )}
-              {selected.note && <Descriptions.Item label="หมายเหตุ">{selected.note}</Descriptions.Item>}
-            </Descriptions>
+            <div className={`${m.who} ${m.last}`}>
+              <div className={m.whoHead}><b>{selected.requester_name}</b><StatusPill status={selected.status} /></div>
+              <div className={m.sub}>{[selected.position_name, selected.department].filter(Boolean).join(' · ') || '-'}</div>
+              <dl className={m.dl}>
+                <Item label="ระบบที่ใช้งาน">{renderSystem(selected)}</Item>
+                <Item label="วันที่ยื่น">{fmtDate(selected.request_date)}</Item>
+                {renderLicense(selected) && <Item label="เลขใบอนุญาตประกอบวิชาชีพ">{renderLicense(selected)}</Item>}
+                {selected.status === 'issued' && <Item label="ออกรหัสโดย">{selected.issued_by_name ?? selected.issued_by ?? '-'} · {fmtDate(selected.issued_date)}</Item>}
+                <Item label="วัตถุประสงค์" full>{selected.purpose || '-'}</Item>
+                <Item label="แบบยินยอม" full>{renderConsent(selected)}</Item>
+                {selected.note && <Item label="หมายเหตุ" full>{selected.note}</Item>}
+              </dl>
+            </div>
           </>
         )}
       </Drawer>
@@ -1140,9 +660,9 @@ const PageContent = () => {
 }
 
 const UserRequestPage = () => (
-  <AppThemeProvider colorPrimary="#7c3aed">
+  <CleanTheme>
     <PageContent />
-  </AppThemeProvider>
+  </CleanTheme>
 )
 
 export default UserRequestPage

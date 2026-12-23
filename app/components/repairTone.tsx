@@ -42,7 +42,7 @@ export const useTone = () => {
 export const Pill = ({ tone, icon, children }: { tone: ToneName; icon?: React.ReactNode; children: React.ReactNode }) => {
   const c = useTone()(tone)
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 9px', borderRadius: 999, fontSize: 13, fontWeight: 600, lineHeight: 1.5, color: c.fg, background: c.bg, border: `1px solid ${c.bd}` }}>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 11px', borderRadius: 999, fontSize: 13, fontWeight: 600, lineHeight: 1.5, color: c.fg, background: c.bg }}>
       {icon}{children}
     </span>
   )

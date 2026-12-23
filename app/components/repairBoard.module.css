@@ -1,0 +1,46 @@
+/* บอร์ดและการ์ดงานซ่อม — ใช้ทั้งหน้าแจ้งซ่อม (ดูอย่างเดียว) และหน้าจัดการงานซ่อม (ตัวแปรสีมาจาก components/clean.module.css) */
+.count { min-width: 24px; padding: 0 8px; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 22px; text-align: center; background: rgba(100, 116, 139, .22); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 16px; }
+
+.scroll { overflow-x: auto; margin: 0 -4px; padding: 0 4px 12px; }
+/* จอกว้างพอ (≥ ~1860px) เห็นครบ 6 คอลัมน์โดยไม่ต้องเลื่อน */
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(288px, 1fr); gap: 12px; align-items: start; }
+/* สีประจำขั้น: --t = สีสด (พื้นคอลัมน์จาง ๆ) · --h = สีเข้มของหัวคอลัมน์ (ตัวหนังสือขาว) */
+.col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 0 10px 12px; border-radius: 16px; overflow: hidden; background: color-mix(in srgb, var(--t) 16%, #f8fafc); }
+:global([data-theme="dark"]) .col { background: color-mix(in srgb, var(--t) 16%, #111a2c); }
+.col h2 { display: flex; align-items: center; gap: 9px; min-height: 48px; margin: 0 -10px; padding: 0 16px; font-size: 16px; font-weight: 700; color: #fff; background: var(--h); }
+.col h2 .count { margin-left: auto; min-width: 28px; color: var(--h); background: #fff; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; align-items: start; }
+.none { padding: 28px 12px; text-align: center; font-size: 14px; color: var(--ink-2); }
+
+/* ── การ์ดงาน ── */
+.card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 1px 2px rgba(15, 23, 42, .06); }
+.card header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.card h3 { margin: 0 0 -8px; font-size: 16px; line-height: 1.4; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+.symptom { margin: 0; font-size: 15px; line-height: 1.55; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.meta { display: grid; gap: 6px; margin: 0; padding: 10px 0 0; border-top: 1px solid var(--line); list-style: none; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+.meta li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 6px; }
+.meta li > span:first-child { margin-top: 3px; }
+.meta li > span:last-child { overflow-wrap: anywhere; }
+.meta b { font-weight: 600; color: var(--ink); }
+.where { font-weight: 600; color: var(--ink); }
+.box { padding: 10px 12px; border-radius: 10px; font-size: 14px; line-height: 1.5; color: var(--ink-2); background: #f1f5f9; }
+:global([data-theme="dark"]) .box { background: #26354a; }
+.box b { color: var(--ink); font-weight: 600; }
+.box p { margin: 6px 0 0; overflow-wrap: anywhere; }
+.steps { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
+.steps li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 6px; }
+.steps li > span:first-child { margin-top: 3px; }
+.steps .done { color: var(--ink); }
+.steps em { font-style: normal; }
+.card footer { display: flex; flex-wrap: wrap; gap: 8px; }
+.card footer > button { padding-inline: 10px; }
+.col .card footer > button:not(:last-child) > :global(.anticon), .col .card footer > button:not(:last-child) > :global(.ant-btn-icon) { display: none; }
+.card footer > button:first-child { flex: 1 1 auto; }
+.click { cursor: pointer; transition: box-shadow .15s; }
+.click:hover { box-shadow: 0 6px 18px rgba(15, 23, 42, .14); }
+
+@media (max-width: 640px) {
+  .board { grid-auto-columns: 86vw; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+}

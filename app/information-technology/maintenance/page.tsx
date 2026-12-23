@@ -3,7 +3,7 @@ import { withBase } from '@/app/lib/basePath'
 import React, { useState, useEffect, useMemo } from 'react'
 import dynamic from 'next/dynamic'
 import {
-  ConfigProvider, App, Form, Input, Select, Button, Upload, Table, Tabs,
+  App, Form, Input, Select, Button, Upload, Table, Tabs,
   Typography, Tooltip, InputNumber,
   Radio, Modal, Space, Descriptions, Timeline, Spin, DatePicker, Image as AntImage,
 } from 'antd'
@@ -20,7 +20,8 @@ import { FaMicrochip, FaPrint, FaLaptop, FaDesktop, FaNetworkWired } from 'react
 import Swal from 'sweetalert2'
 import Cookies from 'js-cookie'
 import Navbar from '@/app/components/Navbar'
-import { AppThemeProvider, useThemeMode } from '@/app/components/ThemeProvider'
+import { CleanTheme } from '@/app/components/CleanTheme'
+import c from '@/app/components/clean.module.css'
 import { Pill, categoryTone, priorityTone, useTone, type ToneName } from '@/app/components/repairTone'
 import b from '@/app/components/board/board.module.css'
 import s from './repair.module.css'
@@ -583,7 +584,7 @@ const PageContent = () => {
   ]
 
   return (
-    <div className="min-h-screen w-full bg-app-bg text-app-text">
+    <div className={`min-h-screen w-full bg-app-bg text-app-text ${c.page}`}>
       <Navbar />
       <main className="p-6 md:p-8" style={{ maxWidth: 1500, margin: '0 auto' }}>
         <Breadcrumb
@@ -613,9 +614,9 @@ const PageContent = () => {
           </div>
         </section>
 
-        <div className={s.tabs} role="group" aria-label="มุมมอง">
+        <div className={c.nav} role="group" aria-label="มุมมอง">
           {TABS.map(t => (
-            <button key={t.key} type="button" className={`${s.tab} ${activeTab === t.key ? s.tabOn : ''}`} aria-pressed={activeTab === t.key} onClick={() => setActiveTab(t.key)}>
+            <button key={t.key} type="button" className={`${c.tab} ${activeTab === t.key ? c.tabOn : ''}`} aria-pressed={activeTab === t.key} onClick={() => setActiveTab(t.key)}>
               {t.icon}{t.label}{t.count != null && <span className={s.tabCount}>{t.count}</span>}
             </button>
           ))}
@@ -872,21 +873,5 @@ const PageContent = () => {
 }
 
 export default function Page() {
-  const isDark = useThemeMode().mode === 'dark'
-  return (
-    <AppThemeProvider colorPrimary={PRIMARY}>
-      <ConfigProvider
-        theme={{
-          // ขอบช่องกรอกเข้มพอให้เห็นบนพื้นขาว (≥ 3:1)
-          token: { colorBorder: isDark ? '#64748b' : '#7c8aa0', colorText: isDark ? '#e2e8f0' : '#1e293b' },
-          components: {
-            Pagination: isDark ? { itemActiveColor: '#5eead4', itemActiveColorHover: '#99f6e4' } : {},
-            Table: { headerBg: isDark ? '#12433f' : '#00564a', headerColor: isDark ? '#ccfbf1' : '#ffffff', headerSplitColor: 'transparent', borderColor: 'var(--app-border-strong)' },
-          },
-        }}
-      >
-        <PageContent />
-      </ConfigProvider>
-    </AppThemeProvider>
-  )
+  return <CleanTheme><PageContent /></CleanTheme>
 }

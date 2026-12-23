@@ -140,7 +140,7 @@ const EChart: React.FC<Props> = ({
               type="text"
               icon={<DownloadOutlined />}
               onClick={() => exportAsPNG(option, theme)}
-              style={{ color: '#94a3b8', fontSize: 10 }}
+              style={{ color: 'var(--app-text-2)', fontSize: 12 }}
             >
               PNG
             </Button>
@@ -151,7 +151,7 @@ const EChart: React.FC<Props> = ({
               type="text"
               icon={<DownloadOutlined />}
               onClick={() => exportAsSVG(option, theme)}
-              style={{ color: '#94a3b8', fontSize: 10 }}
+              style={{ color: 'var(--app-text-2)', fontSize: 12 }}
             >
               SVG
             </Button>
@@ -162,7 +162,7 @@ const EChart: React.FC<Props> = ({
               type="text"
               icon={<FullscreenOutlined />}
               onClick={() => setFullscreen(true)}
-              style={{ color: '#94a3b8' }}
+              style={{ color: 'var(--app-text-2)' }}
             />
           </Tooltip>
         </div>

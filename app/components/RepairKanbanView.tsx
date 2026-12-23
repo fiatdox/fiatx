@@ -5,9 +5,11 @@ import { useEffect, useState } from 'react'
 import { Button } from 'antd'
 import {
   ClockCircleOutlined, UserOutlined, EnvironmentOutlined, BarcodeOutlined,
-  ToolOutlined, InfoCircleOutlined, CheckSquareOutlined, CloseCircleOutlined, MedicineBoxOutlined,
+  ToolOutlined, InfoCircleOutlined, CheckCircleOutlined, CloseCircleOutlined, FileTextOutlined,
 } from '@ant-design/icons'
-import { Pill, categoryTone, priorityTone, useTone, type ToneName } from './repairTone'
+import { Pill, priorityTone, useTone, type ToneName } from './repairTone'
+import s from './clean.module.css'
+import k from './repairBoard.module.css'
 
 // แถวข้อมูลดิบจาก API /it/repair-requests — ใช้เฉพาะ field ที่บอร์ดต้องแสดง
 export interface RepairKanbanRow {
@@ -75,11 +77,11 @@ interface PrInfo {
 // คอลัมน์รออนุมัติรวม 2 สถานะ: 6 = รอหัวหน้า IT, 9 = หัวหน้า IT อนุมัติแล้ว รอหัวหน้าภารกิจ
 const COLUMNS: { key: string; ids: number[]; title: string; accent: ToneName }[] = [
   { key: 'pending',     ids: [1],    title: 'รอดำเนินการ',                              accent: 'amber' },
-  { key: 'in_progress', ids: [2],    title: 'กำลังดำเนินการ',                            accent: 'cyan' },
-  { key: 'approval',    ids: [6, 9], title: 'รออนุมัติหัวหน้า IT / หัวหน้าภารกิจ',       accent: 'violet' },
-  { key: 'pr',          ids: [3],    title: 'ออกใบ PR เจ้าหน้าที่ IT',                   accent: 'orange' },
-  { key: 'po',          ids: [7],    title: 'ขั้นตอน PO โดยพัสดุ / เสนอผู้อำนวยการ',     accent: 'teal' },
-  { key: 'delivery',    ids: [8],    title: 'รอรับของ / รับอะไหล่',                      accent: 'blue' },
+  { key: 'in_progress', ids: [2],    title: 'กำลังดำเนินการ',                            accent: 'blue' },
+  { key: 'approval',    ids: [6, 9], title: 'รอหัวหน้าอนุมัติ',       accent: 'violet' },
+  { key: 'pr',          ids: [3],    title: 'ออกใบ PR',                   accent: 'pink' },
+  { key: 'po',          ids: [7],    title: 'ขั้นตอน PO',     accent: 'teal' },
+  { key: 'delivery',    ids: [8],    title: 'รอรับของ',                      accent: 'cyan' },
 ]
 
 // ── Date helpers (พ.ศ.) ──
@@ -299,8 +301,8 @@ export default function RepairKanbanView({
     const firstIso = originalDueIso(row, exts)
     return (
       <div style={{
-        display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 5px', marginBottom: 6, fontSize: 13,
-        padding: '4px 7px', borderRadius: 6, background: dc.bg, border: `1px solid ${dc.bd}`,
+        display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 5px', fontSize: 14,
+        padding: '8px 12px', borderRadius: 10, background: dc.bg,
       }}>
         <ClockCircleOutlined style={{ fontSize: 13, color: dc.fg }} />
         {exts.length > 0 && firstIso ? (
@@ -328,254 +330,85 @@ export default function RepairKanbanView({
     )
   }
 
+  // ความคืบหน้าเอกสาร (ออกใบ PR = ช่างติ๊กเอง · ขั้น PO = ยึดสถานะจากระบบพัสดุ)
+  const progress = (r: RepairKanbanRow, info: PrInfo) => {
+    const isPo = r.process_status_id === 7, ps = info.prStatus
+    if (r.process_status_id !== 3 && !isPo) return null
+    if (!info.prTaskSteps?.length && !info.prTaskNote && !(isPo && (ps?.found || ps?.issued))) return null
+    const steps = stepsFor(r.process_status_id)
+    const doneOf = (x: WorkStep) => !isPo ? !!info.prTaskSteps?.includes(x.id)
+      : x.step_code === 'pr_approved' ? !!(ps?.issued || ps?.poApproveDate) : x.step_code === 'po_approved' ? !!ps?.poApproveDate : false
+    return (
+      <div className={k.box}>
+        <b>ความคืบหน้า {steps.filter(doneOf).length}/{steps.length} ขั้น</b>
+        <ul className={k.steps}>
+          {steps.map(x => {
+            // ไม่มีข้อมูลยืนยันจากระบบพัสดุ (ไม่พบเลข PR หรือโหลดไม่ได้)
+            const missing = isPo && !ps?.found, done = doneOf(x)
+            const extra = missing ? 'ไม่พบข้อมูล'
+              : isPo && x.step_code === 'pr_approved' ? (ps?.issued && ps.approveDate ? fmtDate(ps.approveDate) : !ps?.issued ? 'รออนุมัติพัสดุ' : '')
+              : isPo && x.step_code === 'po_approved' && ps?.poApproveDate ? [fmtDate(ps.poApproveDate), ps.paidStatusName].filter(Boolean).join(' · ') : ''
+            return (
+              <li key={x.id} className={done ? k.done : ''}>
+                {missing ? <CloseCircleOutlined style={{ color: tone('red').fg }} /> : done ? <CheckCircleOutlined style={{ color: tone('green').fg }} /> : <ClockCircleOutlined />}
+                <span>{x.name_th}{extra && <em style={missing ? { color: tone('red').fg } : undefined}> {extra}</em>}</span>
+              </li>
+            )
+          })}
+        </ul>
+        {info.prTaskNote && <p>{info.prTaskNote}</p>}
+      </div>
+    )
+  }
+
   return (
-    <div style={{ overflowX: 'auto', paddingBottom: 8 }}>
-      <div style={{ display: 'flex', gap: 10, minWidth: 'max-content', alignItems: 'flex-start', padding: '4px 2px 12px' }}>
+    <div className={k.scroll}>
+      <div className={k.board}>
         {COLUMNS.map(col => {
           const items = rows
             .filter(r => col.ids.includes(r.process_status_id))
             .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
-          const c = tone(col.accent)
           return (
-            <div key={col.key} style={{ width: 290, flexShrink: 0 }}>
-              {/* Column header */}
-              <div style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 56,
-                padding: '8px 12px', borderRadius: 10, marginBottom: 8, background: c.solid, color: '#fff',
-              }}>
-                <span style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.35 }}>{col.title}</span>
-                <span style={{ background: '#fff', color: c.solid, borderRadius: 999, minWidth: 28, textAlign: 'center', padding: '1px 8px', fontSize: 14, fontWeight: 800 }}>{items.length}</span>
-              </div>
-              {/* Cards */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 7, minHeight: 80 }}>
-                {items.length === 0 && (
-                  <div style={{
-                    textAlign: 'center', color: 'var(--app-text-3)', padding: '24px 0',
-                    border: '1px dashed var(--app-border-strong)', borderRadius: 8, fontSize: 14,
-                  }}>ไม่มีงาน</div>
-                )}
-                {items.map(r => {
-                  const days = ![5, 10].includes(r.process_status_id) ? daysSince(r.created_at) : null
-                  const exts = extMap[r.it_repair_request_id] ?? []
-                  const info: PrInfo = prMap[r.it_repair_request_id] ?? {}
-                  return (
-                    <div key={r.it_repair_request_id}
-                      onClick={() => onDetail?.(r)}
-                      onMouseEnter={e => { e.currentTarget.style.boxShadow = '0 6px 16px rgba(15,23,42,.22)'; e.currentTarget.style.transform = 'translateY(-2px)' }}
-                      onMouseLeave={e => { e.currentTarget.style.boxShadow = '0 1px 3px rgba(15,23,42,0.08), 0 1px 2px rgba(15,23,42,0.04)'; e.currentTarget.style.transform = 'none' }}
-                      style={{
-                        background: 'var(--app-surface)',
-                        border: '1px solid var(--app-border-strong)',
-                        borderLeft: `4px solid ${c.bd}`,
-                        borderRadius: 8, padding: '10px 11px',
-                        cursor: 'pointer', transition: 'box-shadow .18s, transform .18s',
-                        boxShadow: '0 1px 3px rgba(15,23,42,0.08), 0 1px 2px rgba(15,23,42,0.04)',
-                      }}>
-                      {/* Row 1: id + days + urgency */}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, gap: 4 }}>
-                        <code style={{ color: 'var(--app-text)', fontSize: 14, fontWeight: 700 }}>
-                          IT-{String(r.it_repair_request_id).padStart(4, '0')}
-                        </code>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                          {days !== null && (
-                            <span style={{ fontSize: 13, color: tone(daysTone(days)).fg, fontWeight: 600, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                              <ClockCircleOutlined style={{ fontSize: 12 }} />{days} วัน
-                            </span>
-                          )}
-                          <Pill tone={priorityTone(r.priority_name)}>{r.priority_name ?? '-'}</Pill>
-                        </div>
-                      </div>
-                      {/* Row 2: brand + type */}
-                      <div style={{ color: 'var(--app-text)', fontWeight: 600, fontSize: 15, marginBottom: 2, lineHeight: 1.4 }}>
-                        {r.brand || r.equipment_type_name}
-                        {r.equipment_type_name && r.brand && (
-                          <span style={{ color: 'var(--app-text-3)', fontSize: 13, fontWeight: 400 }}> · {r.equipment_type_name}</span>
-                        )}
-                      </div>
-                      {/* Row 3: asset no */}
-                      {r.equipment_number && (
-                        <div style={{ color: tone('orange').fg, fontSize: 13, fontFamily: 'monospace', marginBottom: 3, display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <BarcodeOutlined style={{ fontSize: 13 }} />{r.equipment_number}
-                        </div>
-                      )}
-                      {/* หอผู้ป่วย/หน่วยงานของผู้แจ้ง — เด่นกว่าแถวอื่น ช่างรู้ทันทีว่าต้องไปที่ไหน */}
-                      {r.submajor_name?.trim() && (
-                        <div data-testid="kanban-ward" title="หอผู้ป่วย / หน่วยงานผู้แจ้ง" style={{
-                          color: tone('blue').fg, fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'flex-start', gap: 4,
-                          marginBottom: 3, lineHeight: 1.35,
-                        }}>
-                          <MedicineBoxOutlined style={{ fontSize: 14, marginTop: 2 }} />{r.submajor_name.trim()}
-                        </div>
-                      )}
-                      {/* Row 4: location */}
-                      {r.location && (
-                        <div style={{ color: 'var(--app-text-2)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 4, marginBottom: 3 }}>
-                          <EnvironmentOutlined style={{ fontSize: 13 }} />{r.location}
-                        </div>
-                      )}
-                      {/* Row 5: requester + dept */}
-                      {r.created_by_name && (
-                        <div style={{ color: 'var(--app-text)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 4, marginBottom: 1 }}>
-                          <UserOutlined style={{ fontSize: 13 }} />{r.created_by_name}
-                        </div>
-                      )}
-                      {r.major_name && (
-                        <div style={{ color: 'var(--app-text-3)', fontSize: 13, marginLeft: 14, marginBottom: 5 }}>{r.major_name}</div>
-                      )}
-                      {/* วันเวลาที่ส่งคำขอ */}
-                      {fmtDateTime(r.created_at) && (
-                        <div style={{ color: 'var(--app-text-3)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 4, marginBottom: 5 }}>
-                          <ClockCircleOutlined style={{ fontSize: 13 }} />
-                          <span>ส่งคำขอ {fmtDateTime(r.created_at)}</span>
-                        </div>
-                      )}
-                      {/* Row 6: category */}
-                      {r.problem_category_name && (
-                        <div style={{ marginBottom: 4 }}>
-                          <Pill tone={categoryTone(r.problem_category_name)}>{r.problem_category_name}</Pill>
-                        </div>
-                      )}
-                      {/* Row 7: symptom */}
-                      <div style={{ color: 'var(--app-text)', fontSize: 14, marginBottom: 5, lineHeight: 1.5 }}>
-                        “{r.problem_description.length > 60 ? r.problem_description.slice(0, 60) + '…' : r.problem_description}”
-                      </div>
-                      {/* เส้นคั่น — แยกข้อมูลคำร้องออกจากส่วนงานของช่าง (ลำดับเดียวกับหน้า manage) */}
-                      {r.assigned_to_name && (
-                        <>
-                          <div style={{ borderTop: '1px dashed var(--app-border-strong)', margin: '6px 0 7px' }} />
-                          <div style={{ color: tone('green').fg, fontSize: 13, fontWeight: 600, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
-                            <ToolOutlined style={{ fontSize: 12 }} />{r.assigned_to_name}
-                          </div>
-                        </>
-                      )}
-                      {/* ความเร่งด่วนที่ช่างประเมิน */}
-                      {r.technician_priority_name && (() => {
-                        const dot = tone(priorityTone(r.technician_priority_name)).bd
-                        return (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 6, fontSize: 13 }}>
-                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: dot, flexShrink: 0 }} />
-                            <span style={{ color: 'var(--app-text-3)' }}>ช่างประเมิน:</span>
-                            <span style={{ color: 'var(--app-text)', fontWeight: 600 }}>{r.technician_priority_name}</span>
-                          </div>
-                        )
-                      })()}
-                      {/* กำหนดเวลาซ่อม + ผลัดสัญญา (เฉพาะงานที่กำลังซ่อม) */}
-                      {r.process_status_id === 2 && renderDue(r, exts)}
-                      {/* ประวัติผลัดสัญญา — ต่อท้ายการ์ด */}
-                      <ExtensionHistory exts={exts} />
-                      {/* เลขที่ใบ PR บนหัวการ์ด — รวมคอลัมน์ PO ด้วย (ใช้เลขที่บันทึกไว้ หรือ request_no จากพัสดุ) */}
-                      {(() => {
-                        const prNo = info.prNumber ?? (r.process_status_id === 7 ? info.prStatus?.requestNo : undefined)
-                        if (!prNo) return null
-                        return (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 4, flexWrap: 'wrap' }}>
-                            <span style={{ color: 'var(--app-text-3)', fontSize: 13 }}>เลขที่ PR</span>
-                            <code style={{ color: tone('orange').fg, fontSize: 13, background: tone('orange').bg, padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>
-                              {prNo}
-                            </code>
-                          </div>
-                        )
-                      })()}
-                      {/* ความคืบหน้างาน (ออกเอกสาร / ขั้นตอน PO) — เช็คลิสต์อ่านอย่างเดียว เหมือนหน้า manage */}
-                      {(r.process_status_id === 3 || r.process_status_id === 7) && ((info.prTaskSteps && info.prTaskSteps.length > 0) || info.prTaskNote || (r.process_status_id === 7 && (info.prStatus?.found || info.prStatus?.issued))) && (() => {
-                        const cardSteps = stepsFor(r.process_status_id)
-                        const sel = info.prTaskSteps ?? []
-                        const isPo = r.process_status_id === 7
-                        const ac = tone(isPo ? 'teal' : 'orange')
-                        // PO นับจากสถานะพัสดุเท่านั้น: issued → 'อนุมัติ PR แล้ว', request_receive_date → 'อนุมัติ PO แล้ว'
-                        let done: Set<number>
-                        if (isPo) {
-                          const ps = info.prStatus
-                          done = new Set<number>()
-                          cardSteps.forEach(s => {
-                            if (s.step_code === 'pr_approved' && (ps?.issued || ps?.poApproveDate)) done.add(s.id)
-                            if (s.step_code === 'po_approved' && ps?.poApproveDate) done.add(s.id)
-                          })
-                        } else {
-                          done = new Set(sel)
-                        }
-                        return (
-                          <div style={{
-                            marginBottom: 6, fontSize: 13,
-                            padding: '5px 7px', borderRadius: 6, background: ac.bg, border: `1px solid ${ac.bd}`,
-                          }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 3 }}>
-                              <ToolOutlined style={{ fontSize: 13, color: ac.fg }} />
-                              <span style={{ color: 'var(--app-text)' }}>
-                                ความคืบหน้างาน{' '}
-                                <span style={{ color: ac.fg, fontWeight: 700 }}>{done.size}/{cardSteps.length} ขั้น</span>
-                              </span>
-                            </div>
-                            {cardSteps.map(s => {
-                              const checked = done.has(s.id)
-                              // ไม่มีข้อมูลยืนยันการอนุมัติ (found:false หรือ pr-status โหลดไม่ได้) → ขึ้นกากบาท
-                              const notFound = isPo && (s.step_code === 'pr_approved' || s.step_code === 'po_approved') && !info.prStatus?.found
-                              return (
-                                <div key={s.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 4, lineHeight: 1.5 }}>
-                                  {notFound
-                                    ? <CloseCircleOutlined style={{ fontSize: 13, marginTop: 1, color: tone('red').fg }} />
-                                    : <CheckSquareOutlined style={{ fontSize: 13, marginTop: 1, color: checked ? tone('green').fg : 'var(--app-text)' }} />}
-                                  <span style={{ color: notFound ? 'var(--app-text)' : (checked ? 'var(--app-text)' : 'var(--app-text)') }}>
-                                    {s.name_th}
-                                    {notFound && <span style={{ color: tone('red').fg, marginLeft: 4 }}>· ไม่พบข้อมูล</span>}
-                                    {isPo && s.step_code === 'pr_approved' && (() => {
-                                      const prNo = info.prNumber ?? info.prStatus?.requestNo
-                                      return (
-                                        <>
-                                          {prNo && <span style={{ marginLeft: 4 }}>เลขที่ <code style={{ color: tone('orange').fg, fontSize: 13 }}>{prNo}</code></span>}
-                                          {info.prStatus?.issued && info.prStatus.approveDate && (
-                                            <span style={{ color: tone('green').fg, marginLeft: 4 }}>· อนุมัติวันที่ {fmtDate(info.prStatus.approveDate)}</span>
-                                          )}
-                                          {info.prStatus?.found && !info.prStatus.issued && (
-                                            <span style={{ color: tone('amber').fg, marginLeft: 4 }}>· รออนุมัติพัสดุ</span>
-                                          )}
-                                        </>
-                                      )
-                                    })()}
-                                    {isPo && s.step_code === 'po_approved' && info.prStatus?.poApproveDate && (
-                                      <>
-                                        <span style={{ color: tone('green').fg, marginLeft: 4 }}>· อนุมัติ PO วันที่ {fmtDate(info.prStatus.poApproveDate)}</span>
-                                        {info.prStatus.paidStatusName && (
-                                          <span style={{ color: tone('blue').fg, marginLeft: 4 }}>· {info.prStatus.paidStatusName}</span>
-                                        )}
-                                      </>
-                                    )}
-                                  </span>
-                                </div>
-                              )
-                            })}
-                            {info.prTaskNote && (
-                              <div style={{ marginTop: 4, paddingTop: 4, borderTop: `1px dashed ${ac.bd}`, color: 'var(--app-text)', lineHeight: 1.5 }}>
-                                <span style={{ color: 'var(--app-text)' }}>หมายเหตุ: </span>{info.prTaskNote}
-                              </div>
-                            )}
-                          </div>
-                        )
-                      })()}
-                      {/* Badge สถานะย่อย — แยกให้เห็นว่างานค้างอยู่ขั้นไหน */}
-                      {r.process_status_id === 3 && !info.prNumber && (
-                        <div style={{ marginBottom: 6 }}><Pill tone="orange">อยู่ขั้นออกใบ PR — รออะไหล่</Pill></div>
-                      )}
-                      {r.process_status_id === 6 && (
-                        <div style={{ marginBottom: 6 }}><Pill tone="violet">รอหัวหน้า IT</Pill></div>
-                      )}
-                      {r.process_status_id === 9 && (
-                        <div style={{ marginBottom: 6 }}><Pill tone="pink">หัวหน้า IT อนุมัติแล้ว — รอหัวหน้าภารกิจ</Pill></div>
-                      )}
-                      {r.process_status_id === 11 && (
-                        <div style={{ marginBottom: 6 }}><Pill tone="cyan">อนุมัติซื้อทดแทนแล้ว</Pill></div>
-                      )}
-                      {/* สิทธิ์ดูอย่างเดียว — ไม่มีปุ่มจัดการ มีแค่ดูรายละเอียด */}
-                      <Button size="small" block icon={<InfoCircleOutlined />}
-                        style={{ fontSize: 14, marginTop: 4 }}
-                        onClick={(e) => { e.stopPropagation(); onDetail?.(r) }}>
-                        รายละเอียด
-                      </Button>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
+            <section key={col.key} className={k.col} aria-label={col.title} style={{ ['--t' as string]: tone(col.accent).bd, ['--h' as string]: tone(col.accent).solid }}>
+              <h2>{col.title}<span className={k.count}>{items.length}</span></h2>
+              {items.length === 0 && <div className={k.none}>ไม่มีงาน</div>}
+              {items.map(r => {
+                const days = daysSince(r.created_at)
+                const exts = extMap[r.it_repair_request_id] ?? []
+                const info: PrInfo = prMap[r.it_repair_request_id] ?? {}
+                const prNo = info.prNumber ?? (r.process_status_id === 7 ? info.prStatus?.requestNo : undefined)
+                const ward = r.submajor_name?.trim()
+                return (
+                  <article key={r.it_repair_request_id} className={`${k.card} ${k.click}`} onClick={() => onDetail?.(r)}>
+                    <header>
+                      <span className={s.no}>IT-{String(r.it_repair_request_id).padStart(4, '0')}</span>
+                      <Pill tone={priorityTone(r.priority_name)}>{r.priority_name ?? '-'}</Pill>
+                    </header>
+                    <h3>{r.brand || r.equipment_type_name}</h3>
+                    <div className={s.sub}>{[r.brand ? r.equipment_type_name : null, r.problem_category_name].filter(Boolean).join(' · ')}</div>
+                    <p className={k.symptom} title={r.problem_description}>{r.problem_description}</p>
+                    <ul className={k.meta}>
+                      {/* หอผู้ป่วย/หน่วยงานของผู้แจ้ง เด่นกว่าแถวอื่น ช่างรู้ทันทีว่าต้องไปที่ไหน */}
+                      <li className={k.where} data-testid="kanban-ward"><EnvironmentOutlined /><span>{[ward || r.major_name, r.location].filter(Boolean).join(' · ') || '-'}</span></li>
+                      {r.created_by_name && <li><UserOutlined /><span>{r.created_by_name}{ward && r.major_name ? ` · ${r.major_name}` : ''}</span></li>}
+                      {r.equipment_number && <li><BarcodeOutlined /><span>{r.equipment_number}</span></li>}
+                      <li><ClockCircleOutlined /><span>แจ้ง {fmtDateTime(r.created_at)}{days ? <> <b style={{ color: tone(daysTone(days)).fg }}>({days} วันแล้ว)</b></> : null}</span></li>
+                      {r.assigned_to_name && <li><ToolOutlined /><span>ช่าง {r.assigned_to_name}{r.technician_priority_name ? <> · ประเมิน <b style={{ color: tone(priorityTone(r.technician_priority_name)).fg }}>{r.technician_priority_name}</b></> : null}</span></li>}
+                      {prNo && <li><FileTextOutlined /><span>PR <b>{prNo}</b></span></li>}
+                    </ul>
+                    {/* สถานะย่อย — แยกให้เห็นว่างานค้างอยู่ขั้นไหน */}
+                    {r.process_status_id === 3 && !info.prNumber && <div><Pill tone="pink">อยู่ขั้นออกใบ PR</Pill></div>}
+                    {r.process_status_id === 6 && <div><Pill tone="violet">รอหัวหน้า IT</Pill></div>}
+                    {r.process_status_id === 9 && <div><Pill tone="pink">รอหัวหน้ากลุ่มภารกิจ</Pill></div>}
+                    {r.process_status_id === 2 && renderDue(r, exts)}
+                    <ExtensionHistory exts={exts} />
+                    {progress(r, info)}
+                    {/* ดูอย่างเดียว — ไม่มีปุ่มจัดการ */}
+                    <footer><Button icon={<InfoCircleOutlined />} onClick={e => { e.stopPropagation(); onDetail?.(r) }}>รายละเอียด</Button></footer>
+                  </article>
+                )
+              })}
+            </section>
           )
         })}
       </div>

@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic'
 import Cookies from 'js-cookie'
 import dayjs, { Dayjs } from 'dayjs'
 import {
-  ConfigProvider, App, theme, Form, Input, DatePicker, Button, Table, Tag, Tabs,
+  ConfigProvider, App, Form, Input, DatePicker, Button, Table, Tag, Tabs,
   Typography, Row, Col, Card, Badge, Modal, Space, Radio, Alert, Descriptions, Select,
   Spin, Image as AntImage, Checkbox,
 } from 'antd'
@@ -14,11 +14,15 @@ import {
   ToolOutlined, CheckCircleOutlined, CloseCircleOutlined, HomeOutlined,
   ShoppingCartOutlined, SwapOutlined, InfoCircleOutlined, FileTextOutlined,
   AuditOutlined, SafetyCertificateOutlined, CheckSquareOutlined,
-  ClockCircleOutlined, UserOutlined, EnvironmentOutlined, BarcodeOutlined, PrinterOutlined, MedicineBoxOutlined, EditOutlined,
+  ClockCircleOutlined, SearchOutlined, UserOutlined, EnvironmentOutlined, BarcodeOutlined, PrinterOutlined, EditOutlined,
 } from '@ant-design/icons'
 import Navbar from '@/app/components/Navbar'
 import { ContentSkeleton } from '@/app/components/Skeleton'
-import { useThemeMode } from '@/app/components/ThemeProvider'
+import { CleanTheme, SoftPill, Stat } from '@/app/components/CleanTheme'
+import { useTone, type ToneName } from '@/app/components/repairTone'
+import s from '@/app/components/clean.module.css'
+import b from '@/app/components/board/board.module.css'
+import k from '@/app/components/repairBoard.module.css'
 import type { RepairSlipData } from '@/app/components/RepairSlipPDF'
 import RepairEditModal, { type RepairEditSaved } from './RepairEditModal'
 
@@ -105,31 +109,39 @@ interface ManageRepairRequest {
 
 // ── Config ─────────────────────────────────────────────────────────────────────
 
-const statusConfig: Record<RepairStatus, { color: string; label: string }> = {
-  pending:                  { color: 'warning',    label: 'รอดำเนินการ' },
-  assigned:                 { color: 'processing', label: 'มอบหมายแล้ว' },
-  in_progress:              { color: 'blue',       label: 'กำลังซ่อม' },
-  waiting_pr:               { color: 'orange',     label: 'รออะไหล่ / PR' },
-  recommend_replacement:    { color: 'pink',       label: 'แนะนำซื้อทดแทน' },
-  pending_it_approval:      { color: 'purple',     label: 'รออนุมัติหัวหน้า IT / หัวหน้าภารกิจ' },
-  pending_mission_approval: { color: 'magenta',    label: 'รออนุมัติหัวหน้ากลุ่ม' },
-  po_processing:            { color: '#0d9488',    label: 'ขั้นตอน PO โดยพัสดุ / เสนอผู้อำนวยการ' },
-  awaiting_delivery:        { color: 'cyan',       label: 'รอรับของ / รับอะไหล่' },
-  purchase_approved:        { color: 'cyan',       label: 'อนุมัติแล้ว' },
-  completed:                { color: 'success',    label: 'เสร็จสิ้น' },
-  cancelled:                { color: 'error',      label: 'ยกเลิก' },
+const statusConfig: Record<RepairStatus, { tone: ToneName; label: string }> = {
+  pending:                  { tone: 'amber',  label: 'รอดำเนินการ' },
+  assigned:                 { tone: 'blue',   label: 'มอบหมายแล้ว' },
+  in_progress:              { tone: 'blue',   label: 'กำลังซ่อม' },
+  waiting_pr:               { tone: 'orange', label: 'รออะไหล่ / PR' },
+  recommend_replacement:    { tone: 'pink',   label: 'แนะนำซื้อทดแทน' },
+  pending_it_approval:      { tone: 'violet', label: 'รอหัวหน้า IT อนุมัติ' },
+  pending_mission_approval: { tone: 'pink',   label: 'รอหัวหน้ากลุ่มภารกิจอนุมัติ' },
+  po_processing:            { tone: 'teal',   label: 'PO โดยพัสดุ / เสนอ ผอ.' },
+  awaiting_delivery:        { tone: 'cyan',   label: 'รอรับของ / รับอะไหล่' },
+  purchase_approved:        { tone: 'cyan',   label: 'อนุมัติซื้อทดแทนแล้ว' },
+  completed:                { tone: 'green',  label: 'เสร็จสิ้น' },
+  cancelled:                { tone: 'red',    label: 'ยกเลิก' },
 }
 
-const urgencyConfig = {
-  low:      { color: 'default',    label: 'ปกติ' },
-  medium:   { color: 'processing', label: 'ปานกลาง' },
-  high:     { color: 'warning',    label: 'เร่งด่วน' },
-  critical: { color: 'error',      label: 'วิกฤต' },
+const urgencyConfig: Record<'low' | 'medium' | 'high' | 'critical', { tone: ToneName; label: string }> = {
+  low:      { tone: 'slate',  label: 'ปกติ' },
+  medium:   { tone: 'blue',   label: 'ปานกลาง' },
+  high:     { tone: 'orange', label: 'เร่งด่วน' },
+  critical: { tone: 'red',    label: 'วิกฤต' },
 }
+const StatusPill = ({ v }: { v: RepairStatus }) => <SoftPill tone={statusConfig[v].tone}>{statusConfig[v].label}</SoftPill>
+const UrgencyPill = ({ v }: { v: keyof typeof urgencyConfig }) => <SoftPill tone={urgencyConfig[v].tone}>{urgencyConfig[v].label}</SoftPill>
+
+/** สีเดิมแบบจาง ใช้ทำพื้น/เส้นขอบ (รับตัวแปร CSS ได้) */
+const tint = (color: string, pct: number) => `color-mix(in srgb, ${color} ${pct}%, transparent)`
 
 // จุดสีบอกระดับความเร่งด่วน — เขียว → เหลือง → ส้ม → แดง
 const URGENCY_DOT: Record<'low' | 'medium' | 'high' | 'critical', string> = {
   low: '#22c55e', medium: '#eab308', high: '#f97316', critical: '#ef4444',
+}
+const URGENCY_INK: Record<'low' | 'medium' | 'high' | 'critical', string> = {
+  low: 'var(--ink)', medium: 'var(--c-blue)', high: 'var(--c-orange)', critical: 'var(--c-red)',
 }
 
 // แปลง display_order ของ priority-level → ระดับความเร่งด่วน (1=ปกติ … 4=วิกฤต)
@@ -137,11 +149,11 @@ const urgencyByOrder = (order: number): 'low' | 'medium' | 'high' | 'critical' =
   order >= 4 ? 'critical' : order === 3 ? 'high' : order === 2 ? 'medium' : 'low'
 
 const repairResultConfig: Record<RepairResult, { label: string; color: string }> = {
-  fixed_no_parts:      { label: 'ซ่อมได้ — ไม่ใช้อะไหล่',         color: '#22c55e' },
-  fixed_with_parts:    { label: 'ซ่อมได้ — ใช้อะไหล่ในคลัง',      color: '#34d399' },
-  fixed_need_purchase: { label: 'ซ่อมได้ — ต้องสั่งซื้ออะไหล่',    color: '#fbbf24' },
-  cannot_fix_replace:  { label: 'ซ่อมไม่ได้ — แนะนำซื้อทดแทน',    color: '#f472b6' },
-  external_service:    { label: 'ซ่อมไม่ได้ — จ้างบริษัทภายนอก',  color: '#a78bfa' },
+  fixed_no_parts:      { label: 'ซ่อมได้ — ไม่ใช้อะไหล่',         color: 'var(--c-green)' },
+  fixed_with_parts:    { label: 'ซ่อมได้ — ใช้อะไหล่ในคลัง',      color: 'var(--c-green)' },
+  fixed_need_purchase: { label: 'ซ่อมได้ — ต้องสั่งซื้ออะไหล่',    color: 'var(--c-amber)' },
+  cannot_fix_replace:  { label: 'ซ่อมไม่ได้ — แนะนำซื้อทดแทน',    color: 'var(--c-pink)' },
+  external_service:    { label: 'ซ่อมไม่ได้ — จ้างบริษัทภายนอก',  color: 'var(--c-violet)' },
 }
 
 interface ApiRepairAssessment {
@@ -178,8 +190,8 @@ const ASSESSMENT_DESC: Record<RepairResult, string> = {
 }
 
 const REPLACEMENT_HANDOVER_CONFIG: Record<ReplacementHandover, { label: string; color: string }> = {
-  return_to_owner:       { label: 'ส่งคืนเจ้าของงาน / หน่วยงาน', color: '#22c55e' },
-  return_to_procurement: { label: 'ส่งคืนงานพัสดุ',               color: '#0ea5e9' },
+  return_to_owner:       { label: 'ส่งคืนเจ้าของงาน / หน่วยงาน', color: 'var(--c-green)' },
+  return_to_procurement: { label: 'ส่งคืนงานพัสดุ',               color: 'var(--c-cyan)' },
 }
 
 const RETURN_STATUS_ID_TO_KEY: Record<number, ReplacementHandover> = {
@@ -198,16 +210,16 @@ const DEVICE_TYPE_LABEL: Record<string, string> = {
 }
 
 const PROBLEM_CATEGORY_LABEL: Record<string, { label: string; color: string }> = {
-  hardware:        { label: 'ฮาร์ดแวร์',     color: '#f87171' },
-  software:        { label: 'ซอฟต์แวร์',     color: '#60a5fa' },
-  peripheral:      { label: 'อุปกรณ์ต่อพ่วง', color: '#34d399' },
-  network:         { label: 'เครือข่าย',     color: '#fbbf24' },
-  other:           { label: 'อื่น ๆ',         color: 'var(--app-text-2)' },
-  'ฮาร์ดแวร์':     { label: 'ฮาร์ดแวร์',     color: '#f87171' },
-  'ซอฟต์แวร์':     { label: 'ซอฟต์แวร์',     color: '#60a5fa' },
-  'อุปกรณ์ต่อพ่วง': { label: 'อุปกรณ์ต่อพ่วง', color: '#34d399' },
-  'เครือข่าย':     { label: 'เครือข่าย',     color: '#fbbf24' },
-  'อื่น ๆ':         { label: 'อื่น ๆ',         color: 'var(--app-text-2)' },
+  hardware:        { label: 'ฮาร์ดแวร์',     color: 'var(--c-red)' },
+  software:        { label: 'ซอฟต์แวร์',     color: 'var(--c-blue)' },
+  peripheral:      { label: 'อุปกรณ์ต่อพ่วง', color: 'var(--c-green)' },
+  network:         { label: 'เครือข่าย',     color: 'var(--c-amber)' },
+  other:           { label: 'อื่น ๆ',         color: 'var(--ink-2)' },
+  'ฮาร์ดแวร์':     { label: 'ฮาร์ดแวร์',     color: 'var(--c-red)' },
+  'ซอฟต์แวร์':     { label: 'ซอฟต์แวร์',     color: 'var(--c-blue)' },
+  'อุปกรณ์ต่อพ่วง': { label: 'อุปกรณ์ต่อพ่วง', color: 'var(--c-green)' },
+  'เครือข่าย':     { label: 'เครือข่าย',     color: 'var(--c-amber)' },
+  'อื่น ๆ':         { label: 'อื่น ๆ',         color: 'var(--ink-2)' },
 }
 
 interface ApiRepairRequest {
@@ -261,8 +273,11 @@ interface ApiRepairRequest {
 }
 
 const URGENCY_BY_PRIORITY_NAME: Record<string, ManageRepairRequest['urgency']> = {
-  'ด่วนมาก': 'critical',
-  'ด่วน':    'high',
+  // ชื่อในตาราง it_priority_levels + ชื่อเดิมที่อาจค้างในงานเก่า
+  'วิกฤต':    'critical',
+  'ด่วนมาก':  'critical',
+  'เร่งด่วน': 'high',
+  'ด่วน':     'high',
   'ปานกลาง': 'medium',
   'ปกติ':    'low',
 }
@@ -363,10 +378,10 @@ const daysSince = (isoOrSlash?: string): number | null => {
 }
 
 const daysColor = (days: number): string => {
-  if (days <= 3)  return '#22c55e'
-  if (days <= 7)  return '#f59e0b'
-  if (days <= 14) return '#f97316'
-  return '#ef4444'
+  if (days <= 3)  return 'var(--c-green)'
+  if (days <= 7)  return 'var(--c-amber)'
+  if (days <= 14) return 'var(--c-orange)'
+  return 'var(--c-red)'
 }
 
 // จำนวนวันที่ช่างใช้ดำเนินการ — นับจากวันรับงานถึงวันนี้
@@ -391,10 +406,10 @@ const daysUntil = (iso?: string): number | null => {
 }
 
 const dueStatus = (left: number): { color: string; label: string } => {
-  if (left > 1)   return { color: '#22c55e', label: `เหลืออีก ${left} วัน` }
-  if (left === 1) return { color: '#f59e0b', label: 'เหลืออีก 1 วัน' }
-  if (left === 0) return { color: '#f59e0b', label: 'ครบกำหนดวันนี้' }
-  return { color: '#ef4444', label: `เกินกำหนด ${Math.abs(left)} วัน` }
+  if (left > 1)   return { color: 'var(--c-green)', label: `เหลืออีก ${left} วัน` }
+  if (left === 1) return { color: 'var(--c-amber)', label: 'เหลืออีก 1 วัน' }
+  if (left === 0) return { color: 'var(--c-amber)', label: 'ครบกำหนดวันนี้' }
+  return { color: 'var(--c-red)', label: `เกินกำหนด ${Math.abs(left)} วัน` }
 }
 
 const fmtDate = (iso: string): string => {
@@ -443,30 +458,30 @@ const renderDue = (r: ManageRepairRequest) => {
   const firstIso = originalDueIso(r)
   return (
     <div style={{
-      display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 5px', marginBottom: 6, fontSize: 10,
-      padding: '4px 7px', borderRadius: 6, background: ds.color + '14', border: `1px solid ${ds.color}33`,
+      display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 5px', marginBottom: 6, fontSize: 13,
+      padding: '4px 7px', borderRadius: 6, background: tint(ds.color, 8), border: `1px solid ${tint(ds.color, 20)}`,
     }}>
-      <ClockCircleOutlined style={{ fontSize: 10, color: ds.color }} />
+      <ClockCircleOutlined style={{ fontSize: 13, color: ds.color }} />
       {extCount > 0 && firstIso ? (
         <>
-          <span style={{ color: 'var(--app-text-2)' }}>สัญญาแรก {fmtDate(firstIso)}</span>
-          <span style={{ color: 'var(--app-text-3)' }}>·</span>
-          <span style={{ color: '#f59e0b', fontWeight: 700 }}>ผลัดสัญญา {extCount} ครั้ง</span>
-          <span style={{ color: 'var(--app-text-3)' }}>·</span>
-          {dueIso && <span style={{ color: 'var(--app-text)', fontWeight: 600 }}>ล่าสุด {fmtDate(dueIso)}</span>}
+          <span style={{ color: 'var(--ink-2)' }}>สัญญาแรก {fmtDate(firstIso)}</span>
+          <span style={{ color: 'var(--ink-2)' }}>·</span>
+          <span style={{ color: 'var(--c-amber)', fontWeight: 700 }}>ผลัดสัญญา {extCount} ครั้ง</span>
+          <span style={{ color: 'var(--ink-2)' }}>·</span>
+          {dueIso && <span style={{ color: 'var(--ink)', fontWeight: 600 }}>ล่าสุด {fmtDate(dueIso)}</span>}
         </>
       ) : (
         <>
           {r.estimatedDays != null && (
             <>
-              <span style={{ color: 'var(--app-text-2)' }}>ขอเวลา {r.estimatedDays} วัน</span>
-              <span style={{ color: 'var(--app-text-3)' }}>·</span>
+              <span style={{ color: 'var(--ink-2)' }}>ขอเวลา {r.estimatedDays} วัน</span>
+              <span style={{ color: 'var(--ink-2)' }}>·</span>
             </>
           )}
-          {dueIso && <span style={{ color: 'var(--app-text-2)' }}>กำหนดเสร็จ {fmtDate(dueIso)}</span>}
+          {dueIso && <span style={{ color: 'var(--ink-2)' }}>กำหนดเสร็จ {fmtDate(dueIso)}</span>}
         </>
       )}
-      <span style={{ color: 'var(--app-text-3)' }}>·</span>
+      <span style={{ color: 'var(--ink-2)' }}>·</span>
       <span style={{ color: ds.color, fontWeight: 600 }}>{ds.label}</span>
     </div>
   )
@@ -482,22 +497,22 @@ const ExtensionHistory = ({ exts }: { exts?: RepairExtension[] }) => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginBottom: 6 }}>
       {shown.map((ex, i) => (
         <div key={i} style={{
-          fontSize: 10, lineHeight: 1.5, padding: '3px 7px', borderRadius: 6,
-          background: '#f59e0b0d', border: '1px dashed #f59e0b2e',
+          fontSize: 13, lineHeight: 1.5, padding: '3px 7px', borderRadius: 6,
+          background: tint('var(--c-amber)', 8),
         }}>
-          <span style={{ color: '#f59e0b', fontWeight: 700 }}>+{ex.days} วัน</span>
-          {ex.newDueIso && <span style={{ color: 'var(--app-text-2)' }}> → กำหนดใหม่ {fmtDate(ex.newDueIso)}</span>}
-          <span style={{ color: 'var(--app-text-3)' }}> · {ex.date}</span>
-          <div style={{ color: 'var(--app-text-2)' }}>
+          <span style={{ color: 'var(--c-amber)', fontWeight: 700 }}>+{ex.days} วัน</span>
+          {ex.newDueIso && <span style={{ color: 'var(--ink-2)' }}> → กำหนดใหม่ {fmtDate(ex.newDueIso)}</span>}
+          <span style={{ color: 'var(--ink-2)' }}> · {ex.date}</span>
+          <div style={{ color: 'var(--ink-2)' }}>
             {ex.reason}
-            {ex.by && <span style={{ color: 'var(--app-text-3)' }}> — {ex.by}</span>}
+            {ex.by && <span style={{ color: 'var(--ink-2)' }}> — {ex.by}</span>}
           </div>
         </div>
       ))}
       {exts.length > 1 && (
         <a
           onClick={() => setOpen(o => !o)}
-          style={{ fontSize: 10, color: '#f59e0b', userSelect: 'none' }}
+          style={{ fontSize: 13, color: 'var(--c-amber)', userSelect: 'none' }}
         >
           {open ? '▲ ย่อประวัติผลัดสัญญา' : `▼ ดูประวัติผลัดสัญญาทั้งหมด (${exts.length} ครั้ง)`}
         </a>
@@ -529,14 +544,14 @@ const apiToExtension = (e: ApiRepairExtension): RepairExtension => ({
 })
 
 const PR_TRACKING_CONFIG: Record<NonNullable<ManageRepairRequest['prTrackingStatus']>, { label: string; color: string }> = {
-  awaiting_signature: { label: 'รอผอ.เซ็น',                    color: '#f59e0b' },
-  pr_approved:        { label: 'อนุมัติ PR',                   color: '#3b82f6' },
-  request_po:         { label: 'ดำเนินการให้พัสดุออก PO',     color: '#8b5cf6' },
-  po_issued:          { label: 'ออก PO แล้ว',                  color: '#a78bfa' },
-  tracking_po:        { label: 'ติดตาม PO',                    color: '#f97316' },
-  po_approved:        { label: 'อนุมัติ PO',                   color: '#06b6d4' },
-  waiting_delivery:   { label: 'รอรับของ',                     color: '#0ea5e9' },
-  received:           { label: 'ได้รับอะไหล่แล้ว',            color: '#22c55e' },
+  awaiting_signature: { label: 'รอผอ.เซ็น',                    color: 'var(--c-amber)' },
+  pr_approved:        { label: 'อนุมัติ PR',                   color: 'var(--c-blue)' },
+  request_po:         { label: 'ดำเนินการให้พัสดุออก PO',     color: 'var(--c-violet)' },
+  po_issued:          { label: 'ออก PO แล้ว',                  color: 'var(--c-violet)' },
+  tracking_po:        { label: 'ติดตาม PO',                    color: 'var(--c-orange)' },
+  po_approved:        { label: 'อนุมัติ PO',                   color: 'var(--c-cyan)' },
+  waiting_delivery:   { label: 'รอรับของ',                     color: 'var(--c-cyan)' },
+  received:           { label: 'ได้รับอะไหล่แล้ว',            color: 'var(--c-green)' },
 }
 
 // ขั้นงานของเจ้าหน้าที่ IT — ดึงจาก GET /api/v1/it/repair-work-steps
@@ -598,17 +613,15 @@ const API_ROLE_MAP: Record<string, UserRole> = {
 const ALLOWED_API_ROLES = ['CHIEF_GROUP_IT', 'IT_STAFF', 'CHIEF_MISSION_IT', 'ADMIN']
 
 const ROLE_CONFIG: Record<UserRole, { label: string; color: string; name: string; techId?: string }> = {
-  it_officer:   { label: 'เจ้าหน้าที่ IT',     color: '#6d28d9', name: 'นางสาวสุดา ไอที' },
+  it_officer:   { label: 'เจ้าหน้าที่ IT',     color: 'var(--c-violet)', name: 'นางสาวสุดา ไอที' },
   technician:   { label: 'ช่าง / เจ้าหน้าที่', color: '#2563eb', name: 'นายวิชัย คอมดี', techId: 'tech-01' },
-  it_head:      { label: 'หัวหน้า IT',          color: '#7c3aed', name: 'นายกิตติ หัวหน้า IT' },
+  it_head:      { label: 'หัวหน้า IT',          color: 'var(--c-violet)', name: 'นายกิตติ หัวหน้า IT' },
   mission_head: { label: 'หัวหน้ากลุ่มภารกิจ', color: '#0e7490', name: 'นายเจริญ หัวหน้ากลุ่ม' },
 }
 
 // ── PageContent ────────────────────────────────────────────────────────────────
 
 const PageContent = () => {
-  const { mode } = useThemeMode()
-  const isDark = mode === 'dark'
   // roles ดิบจาก cookie (normalize เป็นตัวพิมพ์ใหญ่) — ใช้ทั้งตรวจสิทธิ์เข้าหน้าและ map เป็น role ในหน้า
   const apiRoles = useMemo<string[]>(() => {
     try {
@@ -824,6 +837,11 @@ const PageContent = () => {
       })
       .catch(() => {})
   }, [])
+  const [tab, setTab] = useState<'board' | 'all'>('board')
+  const [stage, setStage] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<RepairStatus | null>(null)
+  const tone = useTone()
   const [prModal, setPrModal]         = useState<ManageRepairRequest | null>(null)
   const [taskModal, setTaskModal]     = useState<ManageRepairRequest | null>(null)
   const [resultModal, setResultModal] = useState<ManageRepairRequest | null>(null)
@@ -893,8 +911,8 @@ const PageContent = () => {
 
   // สีธีมของ modal อัพเดทงาน — PO (ธุรการ) ใช้เขียวอมฟ้าให้ตรงกับ card, งานช่างใช้ส้ม
   const isPoTask = taskModal?.status === 'po_processing'
-  const taskAccent = isPoTask ? '#0d9488' : '#f97316'
-  const taskAccentText = isPoTask ? '#2dd4bf' : '#fb923c'  // โทนสว่างสำหรับข้อความบนพื้นเข้ม
+  const taskAccent = isPoTask ? '#0f766e' : '#c2410c'
+  const taskAccentText = isPoTask ? 'var(--c-teal)' : 'var(--c-orange)'
 
   // เปิด modal อัพเดทงาน — โหลดประวัติความคืบหน้าสดจาก API + เติมค่าจากความคืบหน้าล่าสุด
   const openTask = (req: ManageRepairRequest) => {
@@ -1279,7 +1297,6 @@ const PageContent = () => {
     // ส่ง process_status_id ไปด้วยเมื่อเลือกเปลี่ยนสถานะปลายทาง — บันทึกความคืบหน้า + เปลี่ยนสถานะในครั้งเดียว
     const payload = { note, work_step_ids: steps, ...(statusId != null ? { process_status_id: statusId } : {}) }
     const url = `/api/v1/it/repair-requests/${req.apiId}/progress`
-    console.log('[progress] POST', url, payload)
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -1450,17 +1467,15 @@ const PageContent = () => {
 
   // ── Common column helpers ─────────────────────────────────────────────────────
 
-  const colId     = { title: 'รหัส', dataIndex: 'id', key: 'id', width: 120, render: (v: string) => <code style={{ color: '#a78bfa', fontSize: 11 }}>{v}</code> }
+  const colId     = { title: 'รหัส', dataIndex: 'id', key: 'id', width: 120, render: (v: string) => <code style={{ color: 'var(--c-violet)', fontSize: 13 }}>{v}</code> }
   const colDevice = { title: 'อุปกรณ์', key: 'device', render: (_: unknown, r: ManageRepairRequest) => (
     <div>
-      <div style={{ color: 'var(--app-text)', fontWeight: 600, fontSize: 12 }}>{r.deviceBrand}</div>
-      <div style={{ color: 'var(--app-text-3)', fontSize: 11 }}>{r.department}</div>
+      <div style={{ color: 'var(--ink)', fontWeight: 600, fontSize: 14 }}>{r.deviceBrand}</div>
+      <div style={{ color: 'var(--ink-2)', fontSize: 13 }}>{r.department}</div>
     </div>
   )}
   const colUrgency = { title: 'ความเร่งด่วน', dataIndex: 'urgency', key: 'urgency', width: 110,
-    render: (v: ManageRepairRequest['urgency']) => <Tag color={urgencyConfig[v].color}>{urgencyConfig[v].label}</Tag> }
-  const colStatus  = { title: 'สถานะ', dataIndex: 'status', key: 'status', width: 180,
-    render: (v: RepairStatus) => <Tag color={statusConfig[v].color}>{statusConfig[v].label}</Tag> }
+    render: (v: ManageRepairRequest['urgency']) => <UrgencyPill v={v} /> }
   const colDetail  = { title: '', key: 'detail', width: 50, align: 'center' as const,
     render: (_: unknown, r: ManageRepairRequest) => (
       <Button size="small" icon={<InfoCircleOutlined />} onClick={() => openDetail(r)} />
@@ -1471,17 +1486,17 @@ const PageContent = () => {
   // ── Job card for technician ───────────────────────────────────────────────────
 
   const jobCard = (r: ManageRepairRequest, action: React.ReactNode) => (
-    <Card key={r.id} size="small" style={{ background: 'var(--app-bg)', border: '1px solid #334155', marginBottom: 10 }}>
+    <Card key={r.id} size="small" style={{ background: 'var(--app-bg)', border: '1px solid var(--line)', marginBottom: 10 }}>
       <Row gutter={8} align="middle" wrap={false}>
         <Col flex="1" style={{ minWidth: 0 }}>
           <Space size={4} wrap>
-            <code style={{ color: '#a78bfa', fontSize: 11 }}>{r.id}</code>
-            <Tag color={urgencyConfig[r.urgency].color} style={{ margin: 0 }}>{urgencyConfig[r.urgency].label}</Tag>
-            <Tag color={statusConfig[r.status].color} style={{ margin: 0 }}>{statusConfig[r.status].label}</Tag>
+            <code style={{ color: 'var(--c-violet)', fontSize: 13 }}>{r.id}</code>
+            <UrgencyPill v={r.urgency} />
+            <StatusPill v={r.status} />
           </Space>
-          <div style={{ color: 'var(--app-text)', fontWeight: 600, marginTop: 6, fontSize: 13 }}>{r.deviceBrand}</div>
-          <div style={{ color: 'var(--app-text-2)', fontSize: 12 }}>{r.department} · {r.deviceLocation}</div>
-          <div style={{ color: 'var(--app-text-3)', fontSize: 11, marginTop: 4, marginBottom: 6 }}>
+          <div style={{ color: 'var(--ink)', fontWeight: 600, marginTop: 6, fontSize: 14 }}>{r.deviceBrand}</div>
+          <div style={{ color: 'var(--ink-2)', fontSize: 14 }}>{r.department} · {r.deviceLocation}</div>
+          <div style={{ color: 'var(--ink-2)', fontSize: 13, marginTop: 4, marginBottom: 6 }}>
             {r.symptom.length > 90 ? r.symptom.slice(0, 90) + '…' : r.symptom}
           </div>
           {renderDue(r)}
@@ -1492,7 +1507,7 @@ const PageContent = () => {
     </Card>
   )
 
-  const emptyText = (text: string) => ({ emptyText: <div style={{ color: 'var(--app-text-3)', padding: '24px 0' }}>{text}</div> })
+  const emptyText = (text: string) => ({ emptyText: <div style={{ color: 'var(--ink-2)', padding: '24px 0' }}>{text}</div> })
 
   // ── Render ───────────────────────────────────────────────────────────────────
 
@@ -1511,17 +1526,17 @@ const PageContent = () => {
 
   if (!hasAccess) {
     return (
-      <div className="min-h-screen bg-app-bg text-app-text">
+      <div className={`min-h-screen bg-app-bg text-app-text ${s.page}`}>
         <Navbar />
         <div className="p-6 md:p-8" style={{ display: 'flex', justifyContent: 'center' }}>
-          <Card style={{ background: 'var(--app-surface)', border: '1px solid #334155', borderRadius: 10, maxWidth: 480, marginTop: 60, textAlign: 'center' }}>
-            <CloseCircleOutlined style={{ fontSize: 48, color: '#ef4444', marginBottom: 16 }} />
-            <Title level={4} style={{ color: 'var(--app-text)', marginTop: 0 }}>ไม่มีสิทธิ์เข้าถึง</Title>
-            <Text style={{ color: 'var(--app-text-2)' }}>
+          <Card style={{ background: 'var(--app-surface)', border: '1px solid var(--line)', borderRadius: 10, maxWidth: 480, marginTop: 60, textAlign: 'center' }}>
+            <CloseCircleOutlined style={{ fontSize: 48, color: 'var(--c-red)', marginBottom: 16 }} />
+            <Title level={4} style={{ color: 'var(--ink)', marginTop: 0 }}>ไม่มีสิทธิ์เข้าถึง</Title>
+            <Text style={{ color: 'var(--ink-2)' }}>
               หน้าจัดการงานซ่อมนี้เปิดให้เฉพาะเจ้าหน้าที่ IT, หัวหน้ากลุ่มงาน IT, หัวหน้าภารกิจ และผู้ดูแลระบบเท่านั้น
             </Text>
             <div style={{ marginTop: 20 }}>
-              <Button type="primary" href="/home" style={{ background: '#7c3aed', borderColor: '#7c3aed' }}>
+              <Button type="primary" href="/home" style={{ background: 'var(--solid)', borderColor: 'var(--solid)' }}>
                 <HomeOutlined /> กลับหน้าหลัก
               </Button>
             </div>
@@ -1532,441 +1547,209 @@ const PageContent = () => {
   }
 
   return (
-    <div className="min-h-screen bg-app-bg text-app-text">
+    <div className={`min-h-screen bg-app-bg text-app-text ${s.page}`}>
       <Navbar />
-      <div className="p-6 md:p-8">
-
+      <main className="p-6 md:p-8">
         <Breadcrumb
-          style={{ marginBottom: 16 }}
+          className="mb-6"
           items={[
-            { href: '/home', title: <span style={{ color: 'var(--app-text-2)' }}>หน้าหลัก</span> },
-            { title: <span style={{ color: 'var(--app-text-2)' }}>งานเทคโนโลยีสารสนเทศ</span> },
-            { href: '/information-technology/maintenance', title: <span style={{ color: 'var(--app-text-2)' }}>แจ้งซ่อมคอมพิวเตอร์</span> },
-            { title: <span style={{ color: '#a78bfa' }}>จัดการงานซ่อม</span> },
+            { href: '/home', title: <><HomeOutlined /> หน้าหลัก</> },
+            { title: 'งานคอมพิวเตอร์และเทคโนโลยีสารสนเทศ' },
+            { href: '/information-technology/maintenance', title: 'แจ้งซ่อมคอมพิวเตอร์' },
+            { title: 'จัดการงานซ่อม' },
           ]}
         />
 
-        <div style={{ marginBottom: 20 }}>
-          <Title level={4} style={{ color: 'var(--app-text)', margin: 0 }}>
-            <AuditOutlined style={{ color: '#a78bfa', marginRight: 10 }} />
-            ระบบจัดการงานซ่อมคอมพิวเตอร์และอุปกรณ์ IT
-          </Title>
-        </div>
+        <section className={b.hero} aria-labelledby="mm-title">
+          <div>
+            <h1 id="mm-title" className={s.title}><ToolOutlined />จัดการงานซ่อมคอมพิวเตอร์และอุปกรณ์ IT</h1>
+            <p className={b.heroLead} style={{ marginBottom: 0, maxWidth: '62ch' }}>รับงาน บันทึกผลซ่อม ขออนุมัติ และติดตาม PR / PO จนรับของครบ</p>
+          </div>
+        </section>
 
-        {/* Panel Card */}
-        <Card style={{ background: 'var(--app-surface)', border: '1px solid #334155', borderRadius: 10 }}>
+      {/* ── บอร์ดงาน: เจ้าหน้าที่ IT / หัวหน้า IT / หัวหน้าภารกิจ เห็นเหมือนกัน — ปุ่มอนุมัติขึ้นตาม role ── */}
+      {role !== 'technician' && (() => {
+        const q = search.trim().toLowerCase()
+        const found = !q ? requests : requests.filter(r => [r.id, r.deviceBrand, r.equipmentName, r.deviceType, r.assetNo, r.ward, r.department, r.deviceLocation, r.requesterName, r.assignedTo, r.symptom, r.prNumber]
+          .some(x => (x ?? '').toLowerCase().includes(q)))
+        const of = (...st: RepairStatus[]) => found.filter(r => st.includes(r.status))
+        const openPr = (r: ManageRepairRequest) => {
+          setPrModal(r)
+          prForm.resetFields()
+          // ติ๊กเอกสารครบทุกรายการไว้ล่วงหน้า (หรือใช้ค่าที่เคยบันทึกไว้)
+          prForm.setFieldsValue({ prDocuments: r.prDocuments ?? prDocTypes.map(d => d.id) })
+        }
+        const cols: { key: string; title: string; tone: ToneName; items: ManageRepairRequest[]; action: (r: ManageRepairRequest) => React.ReactNode }[] = [
+          {
+            key: 'pending', title: 'รอดำเนินการ', tone: 'amber', items: of('pending'),
+            action: r => <>
+              <Button type="primary" icon={<CheckSquareOutlined />} onClick={() => handleTakeJob(r)}>รับงาน</Button>
+              <Button danger onClick={() => handleRejectJob(r)}>ปฏิเสธ</Button>
+            </>,
+          },
+          {
+            key: 'in_progress', title: 'กำลังดำเนินการ', tone: 'blue', items: of('in_progress'),
+            action: r => <>
+              <Button type="primary" icon={<CheckSquareOutlined />} onClick={() => { setResultModal(r); resultForm.resetFields() }}>บันทึกผล</Button>
+              <Button onClick={() => handleExtendTime(r)}>เพิ่มเวลา</Button>
+            </>,
+          },
+          {
+            key: 'approval', title: 'รอหัวหน้าอนุมัติ', tone: 'violet', items: of('pending_it_approval', 'pending_mission_approval'),
+            // หัวหน้า IT อนุมัติขั้นแรก หัวหน้าภารกิจอนุมัติขั้นถัดไป
+            action: r => {
+              const level = r.status === 'pending_it_approval' ? 'it_head' as const : 'mission_head' as const
+              return allowedRoles.includes(level) ? <Button type="primary" icon={<SafetyCertificateOutlined />} onClick={() => openApproval(r, level)}>พิจารณาอนุมัติ</Button> : null
+            },
+          },
+          {
+            key: 'waiting_pr', title: 'ออกใบ PR', tone: 'pink', items: of('waiting_pr'),
+            action: r => <>
+              <Button type="primary" icon={<ShoppingCartOutlined />} onClick={() => openPr(r)}>บันทึก PR</Button>
+              <Button onClick={() => openTask(r)}>อัปเดตงาน</Button>
+            </>,
+          },
+          {
+            key: 'po', title: 'ขั้นตอน PO', tone: 'teal', items: of('po_processing'),
+            action: r => <Button type="primary" icon={<ToolOutlined />} onClick={() => openTask(r)}>อัปเดตข้อมูล</Button>,
+          },
+          {
+            key: 'delivery', title: 'รอรับของ', tone: 'cyan', items: of('awaiting_delivery'),
+            action: r => <Button type="primary" icon={<CheckCircleOutlined />} onClick={() => openComplete(r)}>รับของแล้ว / ปิดงาน</Button>,
+          },
+        ]
+        const active = cols.reduce((n, c) => n + c.items.length, 0)
+        const picked = cols.find(c => c.key === stage)
 
-          {/* ── IT Officer / หัวหน้า IT / หัวหน้าภารกิจ — kanban board เดียวกัน
-               ระดับหัวหน้าเห็นบอร์ดเหมือนเจ้าหน้าที่ เพิ่มเฉพาะปุ่มพิจารณาอนุมัติตาม role ── */}
-          {(role === 'it_officer' || role === 'it_head' || role === 'mission_head') && (() => {
-            type KanbanCol = {
-              key: string; title: string; accent: string
-              items: ManageRepairRequest[]
-              action?: (r: ManageRepairRequest) => React.ReactNode
-            }
-            const kanbanCols: KanbanCol[] = [
-              {
-                key: 'pending', title: 'รอดำเนินการ', accent: '#f59e0b',
-                items: requests.filter(r => r.status === 'pending'),
-                action: (r) => (
-                  <div style={{ display: 'flex', gap: 5, flex: 1 }}>
-                    <Button size="small" type="primary"
-                      style={{ flex: 1, background: '#7c3aed', borderColor: '#7c3aed', fontSize: 11 }}
-                      onClick={() => handleTakeJob(r)}>
-                      <CheckSquareOutlined /> รับงาน
-                    </Button>
-                    <Button size="small" danger
-                      style={{ flex: 1, fontSize: 11 }}
-                      onClick={() => handleRejectJob(r)}>
-                      <CloseCircleOutlined /> ปฏิเสธ
-                    </Button>
-                  </div>
-                ),
-              },
-              {
-                key: 'in_progress', title: 'กำลังดำเนินการ', accent: '#06b6d4',
-                items: requests.filter(r => r.status === 'in_progress'),
-                action: (r) => (
-                  <>
-                    <Button size="small"
-                      style={{ flex: 1, background: '#6d28d9', borderColor: '#6d28d9', color: '#fff', fontSize: 11 }}
-                      onClick={() => { setResultModal(r); resultForm.resetFields() }}>
-                      <CheckSquareOutlined /> บันทึกผล
-                    </Button>
-                    <Button size="small"
-                      style={{ flex: 1, borderColor: '#f59e0b', color: '#f59e0b', fontSize: 11 }}
-                      onClick={() => handleExtendTime(r)}>
-                      <ClockCircleOutlined /> เพิ่มเวลา
-                    </Button>
-                  </>
-                ),
-              },
-              {
-                key: 'pending_head_approval', title: 'รออนุมัติหัวหน้า IT / หัวหน้าภารกิจ', accent: '#a855f7',
-                items: requests.filter(r => r.status === 'pending_it_approval' || r.status === 'pending_mission_approval'),
-                // ปุ่มอนุมัติแสดงตาม role ของผู้ใช้: หัวหน้า IT อนุมัติขั้นแรก, หัวหน้าภารกิจอนุมัติขั้นถัดไป
-                action: (allowedRoles.includes('it_head') || allowedRoles.includes('mission_head'))
-                  ? (r) => {
-                      const level = r.status === 'pending_it_approval' ? 'it_head' as const : 'mission_head' as const
-                      if (!allowedRoles.includes(level)) return null
-                      return (
-                        <Button size="small" block
-                          style={{ background: '#9333ea', borderColor: '#9333ea', color: '#fff', fontSize: 11 }}
-                          onClick={() => openApproval(r, level)}>
-                          <SafetyCertificateOutlined /> พิจารณาอนุมัติ ({level === 'it_head' ? 'หัวหน้า IT' : 'หัวหน้าภารกิจ'})
-                        </Button>
-                      )
-                    }
-                  : undefined,
-              },
-              {
-                key: 'waiting_pr', title: 'ออกใบ PR เจ้าหน้าที่ IT', accent: '#f97316',
-                items: requests.filter(r => r.status === 'waiting_pr'),
-                // 2 ปุ่ม: บันทึกงาน (ออกใบ PR) + อัพเดทงานที่เจ้าหน้าที่กำลังทำ (PR_TASK_STEPS)
-                action: (r) => (
-                  <>
-                    <Button size="small"
-                      style={{ flex: 1, background: '#f97316', borderColor: '#f97316', color: '#fff', fontSize: 11 }}
-                      onClick={() => {
-                        setPrModal(r)
-                        prForm.resetFields()
-                        // ติ๊กเอกสารครบทุกรายการไว้ล่วงหน้า (หรือใช้ค่าที่เคยบันทึกไว้)
-                        prForm.setFieldsValue({
-                          prDocuments: r.prDocuments ?? prDocTypes.map(d => d.id),
-                        })
-                      }}>
-                      <ShoppingCartOutlined /> บันทึกงาน
-                    </Button>
-                    <Button size="small"
-                      style={{ flex: 1, borderColor: '#f97316', color: '#f97316', fontSize: 11 }}
-                      onClick={() => openTask(r)}>
-                      <ToolOutlined /> อัพเดทงาน
-                    </Button>
-                  </>
-                ),
-              },
-              {
-                key: 'po_processing', title: 'ขั้นตอน PO โดยพัสดุ / เสนอผู้อำนวยการ', accent: '#0d9488',
-                items: requests.filter(r => r.status === 'po_processing'),
-                // งานของธุรการ — อัพเดทความคืบหน้าขั้นตอน PO (เช็คลิสต์ + หมายเหตุ + ประวัติ + เปลี่ยนสถานะใน modal)
-                action: (r) => (
-                  <Button size="small" block
-                    style={{ background: '#0d9488', borderColor: '#0d9488', color: '#fff', fontSize: 11 }}
-                    onClick={() => openTask(r)}>
-                    <ToolOutlined /> อัพเดทข้อมูล
-                  </Button>
-                ),
-              },
-              {
-                key: 'awaiting_delivery', title: 'รอรับของ / รับอะไหล่', accent: '#0ea5e9',
-                items: requests.filter(r => r.status === 'awaiting_delivery'),
-                action: (r) => (
-                  <Button size="small" block
-                    style={{ background: '#16a34a', borderColor: '#16a34a', color: '#fff', fontSize: 11 }}
-                    onClick={() => openComplete(r)}>
-                    <CheckCircleOutlined /> รับอะไหล่ / เสร็จสิ้น
-                  </Button>
-                ),
-              },
-            ]
+        // ความคืบหน้าเอกสาร (ออกใบ PR = ช่างติ๊กเอง · ขั้น PO = ยึดสถานะจากระบบพัสดุ)
+        const progress = (r: ManageRepairRequest) => {
+          const isPo = r.status === 'po_processing', ps = r.prStatus
+          if (r.status !== 'waiting_pr' && !isPo) return null
+          if (!r.prTaskSteps?.length && !r.prTaskNote && !(isPo && (ps?.found || ps?.issued))) return null
+          const steps = stepsFor(r.status)
+          const doneOf = (x: WorkStep) => !isPo ? !!r.prTaskSteps?.includes(x.id)
+            : x.step_code === 'pr_approved' ? !!(ps?.issued || ps?.poApproveDate) : x.step_code === 'po_approved' ? !!ps?.poApproveDate : false
+          return (
+            <div className={k.box}>
+              <b>ความคืบหน้า {steps.filter(doneOf).length}/{steps.length} ขั้น</b>
+              <ul className={k.steps}>
+                {steps.map(x => {
+                  // ไม่มีข้อมูลยืนยันจากระบบพัสดุ (ไม่พบเลข PR หรือโหลดไม่ได้)
+                  const missing = isPo && !ps?.found, done = doneOf(x)
+                  const extra = missing ? 'ไม่พบข้อมูล'
+                    : isPo && x.step_code === 'pr_approved' ? (ps?.issued && ps.approveDate ? fmtDate(ps.approveDate) : !ps?.issued ? 'รออนุมัติพัสดุ' : '')
+                    : isPo && x.step_code === 'po_approved' && ps?.poApproveDate ? [fmtDate(ps.poApproveDate), ps.paidStatusName].filter(Boolean).join(' · ') : ''
+                  return (
+                    <li key={x.id} className={done ? k.done : ''}>
+                      {missing ? <CloseCircleOutlined style={{ color: 'var(--c-red)' }} /> : done ? <CheckCircleOutlined style={{ color: 'var(--c-green)' }} /> : <ClockCircleOutlined />}
+                      <span>{x.name_th}{extra && <em style={missing ? { color: 'var(--c-red)' } : undefined}> {extra}</em>}</span>
+                    </li>
+                  )
+                })}
+              </ul>
+              {r.prTaskNote && <p>{r.prTaskNote}</p>}
+            </div>
+          )
+        }
 
-            const totalActive = kanbanCols.reduce((s, c) => s + c.items.length, 0)
+        const card = (r: ManageRepairRequest, action: React.ReactNode) => {
+          const days = daysSince(r.createdAtIso ?? r.requestDate)
+          const prNo = r.prNumber ?? (r.status === 'po_processing' ? r.prStatus?.requestNo : undefined)
+          const lvl = priorityLevels.find(l => l.it_priority_level_id === r.technicianPriorityId)
+          return (
+            <article key={r.id} className={k.card} aria-label={`งาน ${r.id}`}>
+              <header>
+                <span className={s.no}>{r.id}</span>
+                <UrgencyPill v={r.urgency} />
+              </header>
+              <h3>{r.equipmentName || r.deviceBrand}</h3>
+              <div className={s.sub}>{[...new Set([DEVICE_TYPE_LABEL[r.deviceType] ?? r.deviceType, r.equipmentName ? r.deviceBrand : null, PROBLEM_CATEGORY_LABEL[r.problemCategory]?.label ?? r.problemCategory].filter(x => x && x !== r.equipmentName))].join(' · ')}</div>
+              <p className={k.symptom} title={r.symptom}>{r.symptom}</p>
+              <ul className={k.meta}>
+                {/* หอผู้ป่วย/หน่วยงานของผู้แจ้ง เด่นกว่าแถวอื่น ช่างรู้ทันทีว่าต้องไปที่ไหน */}
+                <li className={k.where} data-testid="kanban-ward"><EnvironmentOutlined /><span>{[r.ward ?? r.department, r.deviceLocation].filter(Boolean).join(' · ')}</span></li>
+                <li><UserOutlined /><span>{r.requesterName}{r.ward && r.department ? ` · ${r.department}` : ''}</span></li>
+                {r.assetNo && <li><BarcodeOutlined /><span>{r.assetNo}</span></li>}
+                <li><ClockCircleOutlined /><span>แจ้ง {fmtDateTime(r.createdAtIso ?? r.requestDate)}{days ? <> <b style={{ color: daysColor(days) }}>({days} วันแล้ว)</b></> : null}</span></li>
+                {r.status !== 'pending' && r.assignedTo && <li><ToolOutlined /><span>ช่าง {r.assignedTo}{r.technicianPriorityName ? <> · ประเมิน <b style={{ color: lvl ? URGENCY_INK[urgencyByOrder(lvl.display_order)] : undefined }}>{r.technicianPriorityName}</b></> : null}</span></li>}
+                {prNo && <li><FileTextOutlined /><span>PR <b>{prNo}</b>{r.prTrackingStatus ? ` · ${PR_TRACKING_CONFIG[r.prTrackingStatus].label}` : ''}</span></li>}
+              </ul>
+              {r.status === 'pending_it_approval' && <div><SoftPill tone="violet">รอหัวหน้า IT</SoftPill></div>}
+              {r.status === 'pending_mission_approval' && <div><SoftPill tone="pink">รอหัวหน้ากลุ่มภารกิจ</SoftPill></div>}
+              {r.status === 'in_progress' && renderDue(r)}
+              <ExtensionHistory exts={r.extensions} />
+              {progress(r)}
+              <footer>
+                {action}
+                <Button icon={<InfoCircleOutlined />} aria-label={`รายละเอียด ${r.id}`} onClick={() => openDetail(r)}>{action ? null : 'รายละเอียด'}</Button>
+              </footer>
+            </article>
+          )
+        }
 
-            return (
-              <Tabs type="line" items={[
-                {
-                  key: 'kanban',
-                  label: (
-                    <Badge count={totalActive} size="small" offset={[6, -2]}>
-                      <span>Kanban</span>
-                    </Badge>
-                  ),
-                  children: (
-                    <div style={{ overflowX: 'auto', paddingBottom: 8 }}>
-                      <div style={{ display: 'flex', gap: 10, minWidth: 'max-content', alignItems: 'flex-start', padding: '4px 2px 12px' }}>
-                        {kanbanCols.map(col => (
-                          <div key={col.key} style={{ width: 252, flexShrink: 0 }}>
-                            {/* Column header */}
-                            <div style={{
-                              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                              padding: '7px 12px', borderRadius: 8, marginBottom: 8,
-                              background: 'var(--app-bg)', borderLeft: `3px solid ${col.accent}`,
-                              boxShadow: `inset 0 0 0 1px ${col.accent}22`,
-                            }}>
-                              <Text style={{ color: col.accent, fontSize: 12, fontWeight: 700 }}>{col.title}</Text>
-                              <span style={{
-                                background: col.accent + '22', color: col.accent,
-                                borderRadius: 10, padding: '0 8px', fontSize: 11, fontWeight: 700,
-                              }}>{col.items.length}</span>
-                            </div>
-                            {/* Cards */}
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, minHeight: 80 }}>
-                              {col.items.length === 0 && (
-                                <div style={{
-                                  textAlign: 'center', color: 'var(--app-border-strong)', padding: '24px 0',
-                                  border: '1px dashed #1e3a5f', borderRadius: 8, fontSize: 11,
-                                }}>ไม่มีงาน</div>
-                              )}
-                              {col.items.map(r => {
-                                const days = daysSince(r.createdAtIso ?? r.requestDate)
-                                const cat = PROBLEM_CATEGORY_LABEL[r.problemCategory] ?? { label: r.problemCategory, color: 'var(--app-text-2)' }
-                                return (
-                                <div key={r.id} style={{
-                                  background: 'var(--app-bg)',
-                                  border: '1px solid #1e293b',
-                                  borderLeft: `3px solid ${col.accent}`,
-                                  borderRadius: 8, padding: '10px 11px',
-                                  transition: 'border-color .15s',
-                                }}>
-                                  {/* Row 1: id + days + urgency */}
-                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, gap: 4 }}>
-                                    <code style={{ color: '#a78bfa', fontSize: 10, fontWeight: 600 }}>{r.id}</code>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                                      {days !== null && (
-                                        <span style={{ fontSize: 10, color: daysColor(days), whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                                          <ClockCircleOutlined style={{ fontSize: 9 }} />{days} วัน
-                                        </span>
-                                      )}
-                                      <Tag color={urgencyConfig[r.urgency].color}
-                                        style={{ margin: 0, fontSize: 10, padding: '0 5px', lineHeight: '16px' }}>
-                                        {urgencyConfig[r.urgency].label}
-                                      </Tag>
-                                    </div>
-                                  </div>
-                                  {/* Row 2: brand + type */}
-                                  <div style={{ color: 'var(--app-text)', fontWeight: 600, fontSize: 12, marginBottom: 2, lineHeight: 1.4 }}>
-                                    {r.deviceBrand}
-                                    {r.deviceType && <span style={{ color: 'var(--app-text-3)', fontSize: 10, fontWeight: 400 }}> · {DEVICE_TYPE_LABEL[r.deviceType] ?? r.deviceType}</span>}
-                                  </div>
-                                  {/* Row 3: asset no */}
-                                  {r.assetNo && (
-                                    <div style={{ color: '#fb923c', fontSize: 10, fontFamily: 'monospace', marginBottom: 3, display: 'flex', alignItems: 'center', gap: 4 }}>
-                                      <BarcodeOutlined style={{ fontSize: 10 }} />{r.assetNo}
-                                    </div>
-                                  )}
-                                  {/* หอผู้ป่วย/หน่วยงานของผู้แจ้ง — เด่นกว่าแถวอื่น ช่างรู้ทันทีว่าต้องไปที่ไหน */}
-                                  {r.ward && (
-                                    <div data-testid="kanban-ward" title="หอผู้ป่วย / หน่วยงานผู้แจ้ง" style={{
-                                      color: '#0ea5e9', fontSize: 11, fontWeight: 600, display: 'flex', alignItems: 'flex-start', gap: 4,
-                                      marginBottom: 3, lineHeight: 1.35,
-                                    }}>
-                                      <MedicineBoxOutlined style={{ fontSize: 11, marginTop: 2 }} />{r.ward}
-                                    </div>
-                                  )}
-                                  {/* Row 4: location */}
-                                  {r.deviceLocation && (
-                                    <div style={{ color: 'var(--app-text-2)', fontSize: 10, display: 'flex', alignItems: 'center', gap: 4, marginBottom: 3 }}>
-                                      <EnvironmentOutlined style={{ fontSize: 10 }} />{r.deviceLocation}
-                                    </div>
-                                  )}
-                                  {/* Row 5: requester + dept */}
-                                  <div style={{ color: 'var(--app-text)', fontSize: 10, display: 'flex', alignItems: 'center', gap: 4, marginBottom: 1 }}>
-                                    <UserOutlined style={{ fontSize: 10 }} />{r.requesterName}
-                                  </div>
-                                  <div style={{ color: 'var(--app-text-3)', fontSize: 10, marginLeft: 14, marginBottom: 5 }}>{r.department}</div>
-                                  {/* วันเวลาที่ส่งคำขอ */}
-                                  {fmtDateTime(r.createdAtIso ?? r.requestDate) && (
-                                    <div style={{ color: 'var(--app-text-3)', fontSize: 10, display: 'flex', alignItems: 'center', gap: 4, marginBottom: 5 }}>
-                                      <ClockCircleOutlined style={{ fontSize: 10 }} />
-                                      <span>ส่งคำขอ {fmtDateTime(r.createdAtIso ?? r.requestDate)}</span>
-                                    </div>
-                                  )}
-                                  {/* Row 6: category */}
-                                  <div style={{ marginBottom: 4 }}>
-                                    <Tag style={{
-                                      margin: 0, fontSize: 10, padding: '0 5px', lineHeight: '16px',
-                                      color: cat.color, borderColor: cat.color + '55', background: 'transparent',
-                                    }}>
-                                      {cat.label}
-                                    </Tag>
-                                  </div>
-                                  {/* Row 7: symptom */}
-                                  <div style={{ color: 'var(--app-text-2)', fontSize: 10, marginBottom: 5, lineHeight: 1.45, fontStyle: 'italic' }}>
-                                    “{r.symptom.length > 60 ? r.symptom.slice(0, 60) + '…' : r.symptom}”
-                                  </div>
-                                  {/* เส้นคั่น — แยกข้อมูลคำร้องออกจากส่วนงานของช่าง */}
-                                  {r.status !== 'pending' && r.assignedTo && (
-                                    <div style={{ borderTop: '1px dashed #334155', margin: '6px 0 7px' }} />
-                                  )}
-                                  {/* Assigned tech */}
-                                  {r.status !== 'pending' && r.assignedTo && (
-                                    <div style={{ color: '#6ee7b7', fontSize: 10, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
-                                      <ToolOutlined style={{ fontSize: 9 }} />{r.assignedTo}
-                                    </div>
-                                  )}
-                                  {/* Technician-assessed priority */}
-                                  {r.status !== 'pending' && r.technicianPriorityName && (() => {
-                                    const lvl = priorityLevels.find(l => l.it_priority_level_id === r.technicianPriorityId)
-                                    const color = lvl ? URGENCY_DOT[urgencyByOrder(lvl.display_order)] : 'var(--app-text-2)'
-                                    return (
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 6, fontSize: 10 }}>
-                                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: color, boxShadow: `0 0 5px ${color}99`, flexShrink: 0 }} />
-                                        <span style={{ color: 'var(--app-text-3)' }}>ช่างประเมิน:</span>
-                                        <span style={{ color: 'var(--app-text)', fontWeight: 600 }}>{r.technicianPriorityName}</span>
-                                      </div>
-                                    )
-                                  })()}
-                                  {/* Due countdown (กำหนดเวลาซ่อม) */}
-                                  {r.status === 'in_progress' && renderDue(r)}
-                                  {/* ประวัติขอเพิ่มเวลา — ต่อท้ายการ์ด */}
-                                  <ExtensionHistory exts={r.extensions} />
-                                  {/* PR number + tracking status — แสดงเลขที่ PR บนหัวการ์ด (รวมคอลัมน์ PO ด้วย) */}
-                                  {(() => {
-                                    const prNo = r.prNumber ?? (r.status === 'po_processing' ? r.prStatus?.requestNo : undefined)
-                                    if (!prNo) return null
-                                    return (
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 4, flexWrap: 'wrap' }}>
-                                        <span style={{ color: 'var(--app-text-3)', fontSize: 10 }}>เลขที่ PR</span>
-                                        <code style={{ color: '#fb923c', fontSize: 10, background: '#1c0f00', padding: '1px 5px', borderRadius: 4 }}>
-                                          {prNo}
-                                        </code>
-                                        {r.prTrackingStatus && (
-                                          <Tag style={{
-                                            margin: 0, fontSize: 10, padding: '0 5px', lineHeight: '16px',
-                                            color: PR_TRACKING_CONFIG[r.prTrackingStatus].color,
-                                            borderColor: PR_TRACKING_CONFIG[r.prTrackingStatus].color + '55',
-                                            background: 'transparent',
-                                          }}>
-                                            {PR_TRACKING_CONFIG[r.prTrackingStatus].label}
-                                          </Tag>
-                                        )}
-                                      </div>
-                                    )
-                                  })()}
-                                  {/* ขั้นงานที่ทำเสร็จแล้ว (ออกเอกสาร / ขั้นตอน PO) — เช็คลิสต์ */}
-                                  {(r.status === 'waiting_pr' || r.status === 'po_processing') && ((r.prTaskSteps && r.prTaskSteps.length > 0) || r.prTaskNote || (r.status === 'po_processing' && (r.prStatus?.found || r.prStatus?.issued))) && (() => {
-                                    const cardSteps = stepsFor(r.status)
-                                    const sel = r.prTaskSteps ?? []
-                                    const isPo = r.status === 'po_processing'
-                                    const accent = isPo ? '#0d9488' : '#f97316'
-                                    // PO เป็นไปป์ไลน์ตามลำดับ — ขั้นที่อยู่ก่อนสถานะปัจจุบันถือว่าทำเสร็จแล้ว จึงติ๊กสะสม
-                                    let done: Set<number>
-                                    if (isPo) {
-                                      // PO นับจากสถานะพัสดุเท่านั้น: issued → 'อนุมัติ PR แล้ว', request_receive_date → 'อนุมัติ PO แล้ว'
-                                      const ps = r.prStatus
-                                      done = new Set<number>()
-                                      cardSteps.forEach(s => {
-                                        if (s.step_code === 'pr_approved' && (ps?.issued || ps?.poApproveDate)) done.add(s.id)
-                                        if (s.step_code === 'po_approved' && ps?.poApproveDate) done.add(s.id)
-                                      })
-                                    } else {
-                                      done = new Set(sel)
-                                    }
-                                    return (
-                                      <div style={{
-                                        marginBottom: 6, fontSize: 10,
-                                        padding: '5px 7px', borderRadius: 6, background: `${accent}14`, border: `1px solid ${accent}33`,
-                                      }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 3 }}>
-                                          <ToolOutlined style={{ fontSize: 10, color: accent }} />
-                                          <span style={{ color: 'var(--app-text-2)' }}>
-                                            ความคืบหน้างาน{' '}
-                                            <span style={{ color: accent, fontWeight: 700 }}>{done.size}/{cardSteps.length} ขั้น</span>
-                                          </span>
-                                        </div>
-                                        {cardSteps.map(s => {
-                                          const checked = done.has(s.id)
-                                          // ไม่พบข้อมูลใน inventory (found:false) → ขั้นอนุมัติ PR/PO ขึ้นกากบาท
-                                          // ไม่มีข้อมูลยืนยันการอนุมัติ (found:false หรือ pr-status โหลดไม่ได้) → ขึ้นกากบาท
-                                          const notFound = isPo && (s.step_code === 'pr_approved' || s.step_code === 'po_approved') && !r.prStatus?.found
-                                          return (
-                                            <div key={s.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 4, lineHeight: 1.5 }}>
-                                              {notFound
-                                                ? <CloseCircleOutlined style={{ fontSize: 10, marginTop: 1, color: '#ef4444' }} />
-                                                : <CheckSquareOutlined style={{ fontSize: 10, marginTop: 1, color: checked ? '#22c55e' : 'var(--app-text-3)' }} />}
-                                              <span style={{ color: notFound ? 'var(--app-text-2)' : (checked ? 'var(--app-text)' : 'var(--app-text-3)') }}>
-                                                {s.name_th}
-                                                {notFound && <span style={{ color: '#ef4444', marginLeft: 4 }}>· ไม่พบข้อมูล</span>}
-                                                {isPo && s.step_code === 'pr_approved' && (
-                                                  <>
-                                                    {r.prStatus?.issued && r.prStatus.approveDate && (
-                                                      <span style={{ color: '#22c55e', marginLeft: 4 }}>· อนุมัติวันที่ {fmtDate(r.prStatus.approveDate)}</span>
-                                                    )}
-                                                    {r.prStatus?.found && !r.prStatus.issued && (
-                                                      <span style={{ color: '#eab308', marginLeft: 4 }}>· รออนุมัติพัสดุ</span>
-                                                    )}
-                                                  </>
-                                                )}
-                                                {isPo && s.step_code === 'po_approved' && r.prStatus?.poApproveDate && (
-                                                  <>
-                                                    <span style={{ color: '#22c55e', marginLeft: 4 }}>· อนุมัติ PO วันที่ {fmtDate(r.prStatus.poApproveDate)}</span>
-                                                    {r.prStatus.paidStatusName && (
-                                                      <span style={{ color: '#38bdf8', marginLeft: 4 }}>· {r.prStatus.paidStatusName}</span>
-                                                    )}
-                                                  </>
-                                                )}
-                                              </span>
-                                            </div>
-                                          )
-                                        })}
-                                        {r.prTaskNote && (
-                                          <div style={{ marginTop: 4, paddingTop: 4, borderTop: `1px dashed ${accent}33`, color: 'var(--app-text-2)', lineHeight: 1.5 }}>
-                                            <span style={{ color: 'var(--app-text-3)' }}>หมายเหตุ: </span>{r.prTaskNote}
-                                          </div>
-                                        )}
-                                      </div>
-                                    )
-                                  })()}
-                                  {/* Sub-status badge */}
-                                  {r.status === 'waiting_pr' && !r.prNumber && (
-                                    <Tag color="orange" style={{ fontSize: 10, marginBottom: 6 }}>ออก PR แล้ว — รออะไหล่</Tag>
-                                  )}
-                                  {r.status === 'pending_it_approval' && (
-                                    <Tag color="purple" style={{ fontSize: 10, marginBottom: 6 }}>รออนุมัติ IT Head</Tag>
-                                  )}
-                                  {r.status === 'pending_mission_approval' && (
-                                    <Tag color="magenta" style={{ fontSize: 10, marginBottom: 6 }}>รออนุมัติหัวหน้ากลุ่ม</Tag>
-                                  )}
-                                  {r.status === 'purchase_approved' && (
-                                    <Tag color="cyan" style={{ fontSize: 10, marginBottom: 6 }}>อนุมัติจัดซื้อแล้ว</Tag>
-                                  )}
-                                  {/* Actions */}
-                                  {(() => {
-                                    const actionNode = col.action ? col.action(r) : null
-                                    return (
-                                      <div style={{ display: 'flex', gap: 5, marginTop: 4 }}>
-                                        {actionNode}
-                                        <Button size="small" icon={<InfoCircleOutlined />}
-                                          style={{ flex: actionNode ? '0 0 auto' : 1, fontSize: 11 }}
-                                          onClick={() => openDetail(r)}>
-                                          {!actionNode && 'รายละเอียด'}
-                                        </Button>
-                                      </div>
-                                    )
-                                  })()}
-                                </div>
-                                )
-                              })}
-                            </div>
-                          </div>
+        const rows = statusFilter ? found.filter(r => r.status === statusFilter) : found
+        return (
+          <>
+            <div className={s.nav} role="group" aria-label="มุมมอง">
+              {([['board', 'บอร์ดงาน', active], ['all', 'รายการทั้งหมด', found.length]] as const).map(([key, label, n]) => (
+                <button key={key} type="button" className={`${s.tab} ${tab === key ? s.tabOn : ''}`} aria-pressed={tab === key} onClick={() => setTab(key)}>{label} <span className={k.count}>{n}</span></button>
+              ))}
+            </div>
+            {tab === 'board' ? (
+              <>
+                <div className={`${s.card} ${s.stats}`}>
+                  <Stat tone="slate" label="ทุกขั้นตอน" value={active} on={!picked} onClick={() => setStage(null)} />
+                  {cols.map(c => <Stat key={c.key} tone={c.tone} label={c.title} value={c.items.length} on={stage === c.key} onClick={() => setStage(stage === c.key ? null : c.key)} />)}
+                </div>
+                <div className={k.bar}>
+                  <Input allowClear className={s.search} prefix={<SearchOutlined />} placeholder="ค้นหาเลขงาน อุปกรณ์ เลขครุภัณฑ์ หน่วยงาน ผู้แจ้ง ช่าง" aria-label="ค้นหางานซ่อม" value={search} onChange={e => setSearch(e.target.value)} />
+                  <span className={s.note}>{picked ? `แสดงเฉพาะขั้น "${picked.title}"` : 'กดตัวเลขด้านบนเพื่อดูทีละขั้นแบบเต็มจอ'}</span>
+                </div>
+                {picked
+                  ? picked.items.length ? <div className={k.grid}>{picked.items.map(r => card(r, picked.action(r)))}</div> : <div className={k.none}>ไม่มีงานในขั้นนี้</div>
+                  : (
+                    <div className={k.scroll}>
+                      <div className={k.board}>
+                        {cols.map(c => (
+                          <section key={c.key} className={k.col} aria-label={c.title} style={{ ['--t' as string]: tone(c.tone).bd, ['--h' as string]: tone(c.tone).solid }}>
+                            <h2>{c.title}<span className={k.count}>{c.items.length}</span></h2>
+                            {c.items.length ? c.items.map(r => card(r, c.action(r))) : <div className={k.none}>ไม่มีงาน</div>}
+                          </section>
                         ))}
                       </div>
                     </div>
-                  ),
-                },
-                {
-                  key: 'all',
-                  label: 'ทั้งหมด',
-                  children: (
-                    <Table
-                      {...tableProps}
-                      dataSource={requests}
-                      rowKey="id"
-                      pagination={{ pageSize: 8, size: 'small' }}
-                      columns={[
-                        colId, colDevice, colUrgency, colStatus,
-                        { title: 'ช่าง', dataIndex: 'assignedTo', key: 'assignedTo', width: 150,
-                          render: (v?: string) => v
-                            ? <Text style={{ color: '#6ee7b7', fontSize: 12 }}>{v}</Text>
-                            : <Text style={{ color: 'var(--app-border-strong)' }}>-</Text> },
-                        colDetail,
-                      ]}
-                    />
-                  ),
-                },
-              ]} />
-            )
-          })()}
+                  )}
+              </>
+            ) : (
+              <div className={s.card}>
+                <div className={s.toolbar}>
+                  <Input allowClear className={s.search} prefix={<SearchOutlined />} placeholder="ค้นหาเลขงาน อุปกรณ์ เลขครุภัณฑ์ หน่วยงาน ผู้แจ้ง ช่าง" aria-label="ค้นหางานซ่อม" value={search} onChange={e => setSearch(e.target.value)} />
+                  <Select
+                    allowClear style={{ flex: '0 1 260px', minWidth: 180 }} placeholder="ทุกสถานะ" aria-label="กรองตามสถานะ" value={statusFilter ?? undefined} onChange={(v?: RepairStatus) => setStatusFilter(v ?? null)}
+                    options={(Object.keys(statusConfig) as RepairStatus[]).filter(x => found.some(r => r.status === x)).map(x => ({ value: x, label: `${statusConfig[x].label} (${found.filter(r => r.status === x).length})` }))}
+                  />
+                  <span className={s.found}>พบ {rows.length} งาน</span>
+                </div>
+                <Table
+                  className={s.table} dataSource={rows} rowKey="id" scroll={{ x: 1180 }}
+                  pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
+                  locale={{ emptyText: <div className={s.empty}>ไม่พบงานตามเงื่อนไข</div> }}
+                  columns={[
+                    { title: 'ลำดับ', key: 'no', width: 80, align: 'center' as const, render: (_: unknown, r: ManageRepairRequest) => <span className={s.index}>{rows.indexOf(r) + 1}</span> },
+                    { title: 'งานซ่อม', key: 'id', width: 130, render: (_: unknown, r: ManageRepairRequest) => <><div className={s.no}>{r.id}</div><div className={s.sub}>{r.createdAtIso ? fmtDate(r.createdAtIso) : r.requestDate}</div></> },
+                    { title: 'อุปกรณ์', key: 'device', render: (_: unknown, r: ManageRepairRequest) => <><div className={s.strong}>{r.equipmentName || r.deviceBrand}</div><div className={s.sub}>{r.assetNo ?? r.deviceType}</div></> },
+                    { title: 'ผู้แจ้ง', key: 'who', render: (_: unknown, r: ManageRepairRequest) => <><div>{r.requesterName}</div><div className={s.sub}>{r.ward ?? r.department}</div></> },
+                    { title: 'ความเร่งด่วน', key: 'urgency', width: 120, render: (_: unknown, r: ManageRepairRequest) => <UrgencyPill v={r.urgency} /> },
+                    { title: 'สถานะ', key: 'status', width: 210, render: (_: unknown, r: ManageRepairRequest) => <StatusPill v={r.status} /> },
+                    { title: 'ช่าง', key: 'tech', width: 170, render: (_: unknown, r: ManageRepairRequest) => r.assignedTo ?? <span className={s.sub}>ยังไม่มีผู้รับงาน</span> },
+                    { title: '', key: 'detail', width: 130, render: (_: unknown, r: ManageRepairRequest) => <Button icon={<InfoCircleOutlined />} onClick={() => openDetail(r)}>รายละเอียด</Button> },
+                  ]}
+                />
+              </div>
+            )}
+          </>
+        )
+      })()}
 
           {/* ── Technician Panel ── */}
           {role === 'technician' && (
@@ -1976,7 +1759,7 @@ const PageContent = () => {
                 label: <Badge count={waitingJobs.length} size="small" offset={[6, -2]}><span>รองานใหม่</span></Badge>,
                 children: (
                   <div>
-                    {waitingJobs.length === 0 && <div style={{ textAlign: 'center', color: 'var(--app-text-3)', padding: 40 }}>ไม่มีงานที่รอรับ</div>}
+                    {waitingJobs.length === 0 && <div style={{ textAlign: 'center', color: 'var(--ink-2)', padding: 40 }}>ไม่มีงานที่รอรับ</div>}
                     {waitingJobs.map(r => jobCard(r,
                       <Space direction="vertical" size={6} style={{ width: '100%' }}>
                         <Button block type="primary" icon={<CheckCircleOutlined />} onClick={() => handleTakeJob(r)}>รับงาน</Button>
@@ -1991,17 +1774,17 @@ const PageContent = () => {
                 label: <Badge count={activeJobs.length} size="small" offset={[6, -2]}><span>กำลังซ่อม</span></Badge>,
                 children: (
                   <div>
-                    {activeJobs.length === 0 && <div style={{ textAlign: 'center', color: 'var(--app-text-3)', padding: 40 }}>ไม่มีงานที่กำลังดำเนินการ</div>}
+                    {activeJobs.length === 0 && <div style={{ textAlign: 'center', color: 'var(--ink-2)', padding: 40 }}>ไม่มีงานที่กำลังดำเนินการ</div>}
                     {activeJobs.map(r => jobCard(r,
                       <Space direction="vertical" size={6}>
                         <Button block
-                          style={{ background: '#6d28d9', borderColor: '#6d28d9', color: '#fff' }}
+                          style={{ background: 'var(--solid)', borderColor: 'var(--solid)', color: '#fff' }}
                           icon={<CheckSquareOutlined />}
                           onClick={() => { setResultModal(r); resultForm.resetFields() }}>
                           บันทึกผล
                         </Button>
                         <Button block
-                          style={{ borderColor: '#f59e0b', color: '#f59e0b' }}
+                          style={{ borderColor: 'var(--c-amber)', color: 'var(--c-amber)' }}
                           icon={<ClockCircleOutlined />}
                           onClick={() => handleExtendTime(r)}>
                           ขอเพิ่มเวลา
@@ -2025,10 +1808,10 @@ const PageContent = () => {
                       colId, colDevice, colUrgency,
                       { title: 'ผลการซ่อม', dataIndex: 'repairResult', key: 'repairResult',
                         render: (v?: RepairResult) => v
-                          ? <Tag style={{ color: repairResultConfig[v].color, borderColor: repairResultConfig[v].color + '44', fontSize: 11 }}>{repairResultConfig[v].label}</Tag>
+                          ? <Tag style={{ color: repairResultConfig[v].color, borderColor: tint(repairResultConfig[v].color, 27), fontSize: 13 }}>{repairResultConfig[v].label}</Tag>
                           : '-' },
                       { title: 'วันที่เสร็จ', dataIndex: 'resolvedDate', key: 'resolvedDate', width: 110,
-                        render: (v?: string) => <Text style={{ color: 'var(--app-text-2)', fontSize: 11 }}>{v ?? '-'}</Text> },
+                        render: (v?: string) => <Text style={{ color: 'var(--ink-2)', fontSize: 13 }}>{v ?? '-'}</Text> },
                       colDetail,
                     ]}
                   />
@@ -2037,18 +1820,16 @@ const PageContent = () => {
             ]} />
           )}
 
-        </Card>
-      </div>
+      </main>
 
       {/* ══ Task Modal — อัพเดทงานที่เจ้าหน้าที่กำลังทำ (ออกใบ PR) ═══════════════ */}
       <Modal
-        title={<span><ToolOutlined style={{ color: taskAccent, marginRight: 8 }} />อัพเดทงานที่กำลังทำ<code style={{ color: taskAccentText, fontSize: 12, marginLeft: 8, fontWeight: 400 }}>{taskModal?.id}</code></span>}
+        title={<span><ToolOutlined style={{ color: taskAccentText, marginRight: 8 }} />อัพเดทงานที่กำลังทำ<code style={{ color: taskAccentText, fontSize: 14, marginLeft: 8, fontWeight: 400 }}>{taskModal?.id}</code></span>}
         open={!!taskModal}
         onCancel={() => { setTaskModal(null); taskForm.resetFields() }}
         onOk={() => taskForm.submit()}
         okText="อัพเดทงาน" cancelText="ยกเลิก"
         confirmLoading={taskSubmitting}
-        okButtonProps={{ style: { background: taskAccent, borderColor: taskAccent } }}
         width={620}
       >
         {taskModal && (() => {
@@ -2056,41 +1837,41 @@ const PageContent = () => {
           return (
             <Alert
               type="info" showIcon style={{ marginBottom: 16 }}
-              title={<span style={{ fontSize: 13, color: 'var(--app-text)' }}>{taskModal.deviceBrand}</span>}
+              title={<span style={{ fontSize: 14, color: 'var(--ink)' }}>{taskModal.deviceBrand}</span>}
               description={
-                <div style={{ fontSize: 12, color: 'var(--app-text-2)', display: 'flex', flexWrap: 'wrap', gap: '2px 6px', marginTop: 2 }}>
+                <div style={{ fontSize: 14, color: 'var(--ink-2)', display: 'flex', flexWrap: 'wrap', gap: '2px 6px', marginTop: 2 }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <UserOutlined style={{ fontSize: 11 }} /> ผู้ส่งซ่อม: <span style={{ color: 'var(--app-text)' }}>{taskModal.requesterName || '-'}</span>
+                    <UserOutlined style={{ fontSize: 13 }} /> ผู้ส่งซ่อม: <span style={{ color: 'var(--ink)' }}>{taskModal.requesterName || '-'}</span>
                   </span>
                   {taskModal.deviceLocation && (
                     <>
-                      <span style={{ color: 'var(--app-text-3)' }}>·</span>
+                      <span style={{ color: 'var(--ink-2)' }}>·</span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <EnvironmentOutlined style={{ fontSize: 11 }} /> ตำแหน่ง: <span style={{ color: 'var(--app-text)' }}>{taskModal.deviceLocation}</span>
+                        <EnvironmentOutlined style={{ fontSize: 13 }} /> ตำแหน่ง: <span style={{ color: 'var(--ink)' }}>{taskModal.deviceLocation}</span>
                       </span>
                     </>
                   )}
-                  <span style={{ color: 'var(--app-text-3)' }}>·</span>
+                  <span style={{ color: 'var(--ink-2)' }}>·</span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <BarcodeOutlined style={{ fontSize: 11 }} /> เลขครุภัณฑ์: <span style={{ color: 'var(--app-text)' }}>{taskModal.assetNo || '-'}</span>
+                    <BarcodeOutlined style={{ fontSize: 13 }} /> เลขครุภัณฑ์: <span style={{ color: 'var(--ink)' }}>{taskModal.assetNo || '-'}</span>
                   </span>
-                  <span style={{ color: 'var(--app-text-3)' }}>·</span>
+                  <span style={{ color: 'var(--ink-2)' }}>·</span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <EnvironmentOutlined style={{ fontSize: 11 }} /> {taskModal.department}
+                    <EnvironmentOutlined style={{ fontSize: 13 }} /> {taskModal.department}
                   </span>
                   {waited != null && (
                     <>
-                      <span style={{ color: 'var(--app-text-3)' }}>·</span>
+                      <span style={{ color: 'var(--ink-2)' }}>·</span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <ClockCircleOutlined style={{ fontSize: 11, color: daysColor(waited) }} />
+                        <ClockCircleOutlined style={{ fontSize: 13, color: daysColor(waited) }} />
                         รอมาแล้ว <span style={{ color: daysColor(waited), fontWeight: 700 }}>{waited} วัน</span>
                       </span>
                     </>
                   )}
                   {taskModal.prNumber && (
                     <>
-                      <span style={{ color: 'var(--app-text-3)' }}>·</span>
-                      <span>PR <code style={{ color: '#fb923c' }}>{taskModal.prNumber}</code></span>
+                      <span style={{ color: 'var(--ink-2)' }}>·</span>
+                      <span>PR <code style={{ color: 'var(--c-orange)' }}>{taskModal.prNumber}</code></span>
                     </>
                   )}
                 </div>
@@ -2102,10 +1883,10 @@ const PageContent = () => {
           <Alert
             type="success" showIcon style={{ marginBottom: 16 }}
             title={
-              <span style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                <FileTextOutlined style={{ fontSize: 11 }} /> เอกสารที่เจ้าหน้าที่ IT เสนอ
-                {taskModal.prNumber && <span style={{ color: 'var(--app-text-2)', fontWeight: 400 }}>· PR <code style={{ color: '#2dd4bf' }}>{taskModal.prNumber}</code></span>}
-                {taskModal.prIssuedBy && <span style={{ color: 'var(--app-text-2)', fontWeight: 400 }}>· โดย {taskModal.prIssuedBy}</span>}
+              <span style={{ fontSize: 14, display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                <FileTextOutlined style={{ fontSize: 13 }} /> เอกสารที่เจ้าหน้าที่ IT เสนอ
+                {taskModal.prNumber && <span style={{ color: 'var(--ink-2)', fontWeight: 400 }}>· PR <code style={{ color: 'var(--c-teal)' }}>{taskModal.prNumber}</code></span>}
+                {taskModal.prIssuedBy && <span style={{ color: 'var(--ink-2)', fontWeight: 400 }}>· โดย {taskModal.prIssuedBy}</span>}
               </span>
             }
             description={
@@ -2115,13 +1896,13 @@ const PageContent = () => {
                     const doc = prDocTypes.find(x => x.id === d)
                     return (
                       <Tag key={d} icon={<CheckCircleOutlined />} style={{
-                        color: '#0d9488', borderColor: '#0d948855', background: 'transparent', fontSize: 11,
+                        color: 'var(--c-teal)', borderColor: tint('var(--c-teal)', 30), background: 'transparent', fontSize: 13,
                       }}>{doc?.name_th ?? d}</Tag>
                     )
                   })}
                 </div>
               ) : (
-                <div style={{ fontSize: 11, color: 'var(--app-text-3)', marginTop: 4 }}>ยังไม่มีรายการเอกสารที่บันทึกไว้</div>
+                <div style={{ fontSize: 13, color: 'var(--ink-2)', marginTop: 4 }}>ยังไม่มีรายการเอกสารที่บันทึกไว้</div>
               )
             }
           />
@@ -2133,41 +1914,41 @@ const PageContent = () => {
             <Alert
               type="warning" showIcon style={{ marginBottom: 16 }}
               title={
-                <span style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <UserOutlined style={{ fontSize: 11 }} /> ช่างผู้ซ่อม: <span style={{ color: 'var(--app-text)', fontWeight: 600 }}>{taskModal.assignedTo || '-'}</span>
-                  {taskModal.assignedDate && <span style={{ color: 'var(--app-text-2)', fontWeight: 400 }}>· รับงาน {taskModal.assignedDate}</span>}
+                <span style={{ fontSize: 14, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <UserOutlined style={{ fontSize: 13 }} /> ช่างผู้ซ่อม: <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{taskModal.assignedTo || '-'}</span>
+                  {taskModal.assignedDate && <span style={{ color: 'var(--ink-2)', fontWeight: 400 }}>· รับงาน {taskModal.assignedDate}</span>}
                 </span>
               }
               description={
-                <div style={{ fontSize: 11, color: 'var(--app-text-2)', display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
+                <div style={{ fontSize: 13, color: 'var(--ink-2)', display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
                   {(() => {
                     const used = techWorkingDays(taskModal)
                     if (used == null) return null
                     return (
                       <div>
-                        <span style={{ color: 'var(--app-text-3)' }}>ช่างใช้เวลาดำเนินการ: </span>
+                        <span style={{ color: 'var(--ink-2)' }}>ช่างใช้เวลาดำเนินการ: </span>
                         <span style={{ color: daysColor(used), fontWeight: 700 }}>{used} วัน</span>
-                        {taskModal.estimatedDays != null && <span style={{ color: 'var(--app-text-3)' }}> / ขอไว้ {taskModal.estimatedDays} วัน</span>}
+                        {taskModal.estimatedDays != null && <span style={{ color: 'var(--ink-2)' }}> / ขอไว้ {taskModal.estimatedDays} วัน</span>}
                       </div>
                     )
                   })()}
                   {rr && (
                     <div>
-                      <span style={{ color: 'var(--app-text-3)' }}>ผลการประเมิน: </span>
+                      <span style={{ color: 'var(--ink-2)' }}>ผลการประเมิน: </span>
                       <span style={{ color: rr.color, fontWeight: 700 }}>{rr.label}</span>
                     </div>
                   )}
                   {taskModal.technicianNote && (
-                    <div><span style={{ color: 'var(--app-text-3)' }}>บันทึกของช่าง: </span><span style={{ color: 'var(--app-text)' }}>{taskModal.technicianNote}</span></div>
+                    <div><span style={{ color: 'var(--ink-2)' }}>บันทึกของช่าง: </span><span style={{ color: 'var(--ink)' }}>{taskModal.technicianNote}</span></div>
                   )}
                   {taskModal.partsUsed && (
-                    <div><span style={{ color: 'var(--app-text-3)' }}>อะไหล่ที่ใช้/ต้องซื้อ: </span><span style={{ color: 'var(--app-text)' }}>{taskModal.partsUsed}</span></div>
+                    <div><span style={{ color: 'var(--ink-2)' }}>อะไหล่ที่ใช้/ต้องซื้อ: </span><span style={{ color: 'var(--ink)' }}>{taskModal.partsUsed}</span></div>
                   )}
                   {taskModal.replacementNote && (
-                    <div><span style={{ color: 'var(--app-text-3)' }}>ข้อเสนอแนะซื้อทดแทน: </span><span style={{ color: 'var(--app-text)' }}>{taskModal.replacementNote}</span></div>
+                    <div><span style={{ color: 'var(--ink-2)' }}>ข้อเสนอแนะซื้อทดแทน: </span><span style={{ color: 'var(--ink)' }}>{taskModal.replacementNote}</span></div>
                   )}
                   {taskModal.externalServiceNote && (
-                    <div><span style={{ color: 'var(--app-text-3)' }}>ส่งซ่อมภายนอก: </span><span style={{ color: 'var(--app-text)' }}>{taskModal.externalServiceNote}</span></div>
+                    <div><span style={{ color: 'var(--ink-2)' }}>ส่งซ่อมภายนอก: </span><span style={{ color: 'var(--ink)' }}>{taskModal.externalServiceNote}</span></div>
                   )}
                 </div>
               }
@@ -2178,8 +1959,8 @@ const PageContent = () => {
           <ConfigProvider theme={{ token: { colorPrimary: taskAccent } }}>
             {taskModal?.status === 'po_processing' ? (
               <div style={{ marginBottom: 16 }}>
-                <div style={{ marginBottom: 8, fontWeight: 600, color: 'var(--app-text)' }}>สถานะการติดตาม PO</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', borderRadius: 8, background: 'var(--app-bg)', border: '1px solid #1e293b' }}>
+                <div style={{ marginBottom: 8, fontWeight: 600, color: 'var(--ink)' }}>สถานะการติดตาม PO</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', borderRadius: 8, background: 'var(--app-bg)', border: '1px solid var(--line)' }}>
                   {stepsFor(taskModal?.status).map(s => {
                     const ps = taskModal?.prStatus
                     const notFound = !ps?.found
@@ -2187,34 +1968,34 @@ const PageContent = () => {
                     return (
                       <div key={s.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 6, lineHeight: 1.5 }}>
                         {notFound
-                          ? <CloseCircleOutlined style={{ fontSize: 13, marginTop: 2, color: '#ef4444' }} />
-                          : <CheckSquareOutlined style={{ fontSize: 13, marginTop: 2, color: done ? '#22c55e' : 'var(--app-text-3)' }} />}
-                        <span style={{ color: notFound ? 'var(--app-text-2)' : (done ? 'var(--app-text)' : 'var(--app-text-2)'), fontSize: 13 }}>
+                          ? <CloseCircleOutlined style={{ fontSize: 14, marginTop: 2, color: 'var(--c-red)' }} />
+                          : <CheckSquareOutlined style={{ fontSize: 14, marginTop: 2, color: done ? 'var(--c-green)' : 'var(--ink-2)' }} />}
+                        <span style={{ color: notFound ? 'var(--ink-2)' : (done ? 'var(--ink)' : 'var(--ink-2)'), fontSize: 14 }}>
                           {s.name_th}
                           {s.step_code === 'pr_approved' && (() => {
                             const prNo = taskModal?.prNumber ?? ps?.requestNo
                             return (
                               <>
-                                {prNo && <span style={{ marginLeft: 6, fontSize: 12 }}>เลขที่ <code style={{ color: '#fb923c' }}>{prNo}</code></span>}
+                                {prNo && <span style={{ marginLeft: 6, fontSize: 14 }}>เลขที่ <code style={{ color: 'var(--c-orange)' }}>{prNo}</code></span>}
                                 {ps?.issued && ps.approveDate && (
-                                  <span style={{ color: '#22c55e', marginLeft: 6, fontSize: 12 }}>· อนุมัติวันที่ {fmtDate(ps.approveDate)}</span>
+                                  <span style={{ color: 'var(--c-green)', marginLeft: 6, fontSize: 14 }}>· อนุมัติวันที่ {fmtDate(ps.approveDate)}</span>
                                 )}
                                 {ps?.found && !ps.issued && (
-                                  <span style={{ color: '#eab308', marginLeft: 6, fontSize: 12 }}>· รออนุมัติพัสดุ</span>
+                                  <span style={{ color: 'var(--c-amber)', marginLeft: 6, fontSize: 14 }}>· รออนุมัติพัสดุ</span>
                                 )}
                               </>
                             )
                           })()}
                           {s.step_code === 'po_approved' && ps?.poApproveDate && (
                             <>
-                              <span style={{ color: '#22c55e', marginLeft: 6, fontSize: 12 }}>· อนุมัติ PO วันที่ {fmtDate(ps.poApproveDate)}</span>
+                              <span style={{ color: 'var(--c-green)', marginLeft: 6, fontSize: 14 }}>· อนุมัติ PO วันที่ {fmtDate(ps.poApproveDate)}</span>
                               {ps.paidStatusName && (
-                                <span style={{ color: '#38bdf8', marginLeft: 6, fontSize: 12 }}>· {ps.paidStatusName}</span>
+                                <span style={{ color: 'var(--c-cyan)', marginLeft: 6, fontSize: 14 }}>· {ps.paidStatusName}</span>
                               )}
                             </>
                           )}
                           {(s.step_code === 'pr_approved' || s.step_code === 'po_approved') && notFound && (
-                            <span style={{ color: '#ef4444', marginLeft: 6, fontSize: 12 }}>· ไม่พบข้อมูล</span>
+                            <span style={{ color: 'var(--c-red)', marginLeft: 6, fontSize: 14 }}>· ไม่พบข้อมูล</span>
                           )}
                         </span>
                       </div>
@@ -2225,7 +2006,7 @@ const PageContent = () => {
                   name="po_next_status"
                   label="เปลี่ยนสถานะปลายทาง"
                   style={{ marginTop: 16, marginBottom: 0 }}
-                  extra={<span style={{ fontSize: 11, color: 'var(--app-text-3)' }}>เลือกเพื่อย้ายงานไปสถานะถัดไป (ไม่เลือก = คงสถานะเดิม)</span>}
+                  extra={<span style={{ fontSize: 13, color: 'var(--ink-2)' }}>เลือกเพื่อย้ายงานไปสถานะถัดไป (ไม่เลือก = คงสถานะเดิม)</span>}
                 >
                   <Select
                     allowClear
@@ -2238,13 +2019,13 @@ const PageContent = () => {
               <Form.Item
                 name="task_steps"
                 label="ขั้นงานที่ทำเสร็จแล้ว"
-                extra={<span style={{ fontSize: 11, color: 'var(--app-text-3)' }}>ติ๊กขั้นงานที่ดำเนินการเสร็จแล้ว (เลือกได้หลายขั้น)</span>}
+                extra={<span style={{ fontSize: 13, color: 'var(--ink-2)' }}>ติ๊กขั้นงานที่ดำเนินการเสร็จแล้ว (เลือกได้หลายขั้น)</span>}
               >
                 <Checkbox.Group style={{ display: 'flex', flexDirection: 'column', gap: 10, width: '100%' }}>
                   {stepsFor(taskModal?.status).map(s => (
                     <Checkbox key={s.id} value={s.id}>
-                      <span style={{ color: taskAccent, fontWeight: 700, marginRight: 6 }}>{s.sort_order}.</span>
-                      <span style={{ color: 'var(--app-text)' }}>{s.name_th}</span>
+                      <span style={{ color: taskAccentText, fontWeight: 700, marginRight: 6 }}>{s.sort_order}.</span>
+                      <span style={{ color: 'var(--ink)' }}>{s.name_th}</span>
                     </Checkbox>
                   ))}
                 </Checkbox.Group>
@@ -2256,7 +2037,7 @@ const PageContent = () => {
                 name="po_next_status"
                 label="เปลี่ยนสถานะปลายทาง"
                 style={{ marginBottom: 0 }}
-                extra={<span style={{ fontSize: 11, color: 'var(--app-text-3)' }}>เลือกเพื่อย้ายงานไปสถานะถัดไป (ไม่เลือก = คงสถานะเดิม)</span>}
+                extra={<span style={{ fontSize: 13, color: 'var(--ink-2)' }}>เลือกเพื่อย้ายงานไปสถานะถัดไป (ไม่เลือก = คงสถานะเดิม)</span>}
               >
                 <Select
                   allowClear
@@ -2281,36 +2062,36 @@ const PageContent = () => {
 
         {/* ประวัติการอัพเดทความคืบหน้า (ล่าสุด → เก่า) */}
         <div style={{ marginTop: 8 }}>
-          <div style={{ fontSize: 12, color: 'var(--app-text-2)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <ClockCircleOutlined style={{ fontSize: 12 }} /> ประวัติการอัพเดท
+          <div style={{ fontSize: 14, color: 'var(--ink-2)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <ClockCircleOutlined style={{ fontSize: 14 }} /> ประวัติการอัพเดท
             {taskHistoryLoading && <Spin size="small" />}
           </div>
           {!taskHistoryLoading && taskHistory.length === 0 && (
-            <div style={{ fontSize: 12, color: 'var(--app-text-3)' }}>ยังไม่มีประวัติการอัพเดท</div>
+            <div style={{ fontSize: 14, color: 'var(--ink-2)' }}>ยังไม่มีประวัติการอัพเดท</div>
           )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {taskHistory.map((e, i) => (
               <div key={e.id} style={{
-                fontSize: 11, lineHeight: 1.6, padding: '8px 10px', borderRadius: 8,
-                background: i === 0 ? `${taskAccent}10` : 'var(--app-bg)',
-                border: `1px solid ${i === 0 ? `${taskAccent}40` : 'var(--app-surface)'}`,
+                fontSize: 13, lineHeight: 1.6, padding: '8px 10px', borderRadius: 8,
+                background: i === 0 ? tint(taskAccent, 8) : 'var(--app-bg)',
+                border: `1px solid ${i === 0 ? tint(taskAccent, 25) : 'var(--line)'}`,
               }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 6px', marginBottom: 4 }}>
-                  {i === 0 && <Tag color={taskAccent} style={{ margin: 0, fontSize: 10, lineHeight: '16px' }}>ล่าสุด</Tag>}
-                  <span style={{ color: 'var(--app-text)', fontWeight: 600 }}>{e.created_by_name}</span>
-                  <span style={{ color: 'var(--app-text-3)' }}>·</span>
-                  <span style={{ color: 'var(--app-text-3)' }}>{fmtDateTime(e.created_at)}</span>
+                  {i === 0 && <Tag color={taskAccent} style={{ margin: 0, fontSize: 13, lineHeight: '20px' }}>ล่าสุด</Tag>}
+                  <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{e.created_by_name}</span>
+                  <span style={{ color: 'var(--ink-2)' }}>·</span>
+                  <span style={{ color: 'var(--ink-2)' }}>{fmtDateTime(e.created_at)}</span>
                 </div>
                 {e.completed_steps.length > 0 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: e.note ? 4 : 0 }}>
                     {e.completed_steps.map(s => (
-                      <span key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#22c55e' }}>
-                        <CheckSquareOutlined style={{ fontSize: 10 }} />{s.name_th}
+                      <span key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--c-green)' }}>
+                        <CheckSquareOutlined style={{ fontSize: 13 }} />{s.name_th}
                       </span>
                     ))}
                   </div>
                 )}
-                {e.note && <div style={{ color: 'var(--app-text-2)' }}>{e.note}</div>}
+                {e.note && <div style={{ color: 'var(--ink-2)' }}>{e.note}</div>}
               </div>
             ))}
           </div>
@@ -2319,12 +2100,11 @@ const PageContent = () => {
 
       {/* ══ PR Modal ══════════════════════════════════════════════════════════ */}
       <Modal
-        title={<span><ShoppingCartOutlined style={{ color: '#f97316', marginRight: 8 }} />บันทึกเอกสารเตรียมนำเสนอ — {prModal?.id}</span>}
+        title={<span><ShoppingCartOutlined style={{ color: 'var(--c-orange)', marginRight: 8 }} />บันทึกเอกสารเตรียมนำเสนอ — {prModal?.id}</span>}
         open={!!prModal}
         onCancel={() => { setPrModal(null); prForm.resetFields() }}
         onOk={() => prForm.submit()}
         okText="บันทึก PR" cancelText="ยกเลิก"
-        okButtonProps={{ style: { background: '#f97316', borderColor: '#f97316' } }}
         width={900}
       >
         {prModal && (() => {
@@ -2332,33 +2112,33 @@ const PageContent = () => {
           return (
             <Alert
               type="info" showIcon style={{ marginBottom: 12 }}
-              title={<span style={{ fontSize: 13, color: 'var(--app-text)' }}>{prModal.deviceBrand}</span>}
+              title={<span style={{ fontSize: 14, color: 'var(--ink)' }}>{prModal.deviceBrand}</span>}
               description={
-                <div style={{ fontSize: 12, color: 'var(--app-text-2)', display: 'flex', flexWrap: 'wrap', gap: '2px 6px', marginTop: 2 }}>
+                <div style={{ fontSize: 14, color: 'var(--ink-2)', display: 'flex', flexWrap: 'wrap', gap: '2px 6px', marginTop: 2 }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <UserOutlined style={{ fontSize: 11 }} /> ผู้ส่งซ่อม: <span style={{ color: 'var(--app-text)' }}>{prModal.requesterName || '-'}</span>
+                    <UserOutlined style={{ fontSize: 13 }} /> ผู้ส่งซ่อม: <span style={{ color: 'var(--ink)' }}>{prModal.requesterName || '-'}</span>
                   </span>
                   {prModal.deviceLocation && (
                     <>
-                      <span style={{ color: 'var(--app-text-3)' }}>·</span>
+                      <span style={{ color: 'var(--ink-2)' }}>·</span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <EnvironmentOutlined style={{ fontSize: 11 }} /> ตำแหน่ง: <span style={{ color: 'var(--app-text)' }}>{prModal.deviceLocation}</span>
+                        <EnvironmentOutlined style={{ fontSize: 13 }} /> ตำแหน่ง: <span style={{ color: 'var(--ink)' }}>{prModal.deviceLocation}</span>
                       </span>
                     </>
                   )}
-                  <span style={{ color: 'var(--app-text-3)' }}>·</span>
+                  <span style={{ color: 'var(--ink-2)' }}>·</span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <BarcodeOutlined style={{ fontSize: 11 }} /> เลขครุภัณฑ์: <span style={{ color: 'var(--app-text)' }}>{prModal.assetNo || '-'}</span>
+                    <BarcodeOutlined style={{ fontSize: 13 }} /> เลขครุภัณฑ์: <span style={{ color: 'var(--ink)' }}>{prModal.assetNo || '-'}</span>
                   </span>
-                  <span style={{ color: 'var(--app-text-3)' }}>·</span>
+                  <span style={{ color: 'var(--ink-2)' }}>·</span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <EnvironmentOutlined style={{ fontSize: 11 }} /> {prModal.department}
+                    <EnvironmentOutlined style={{ fontSize: 13 }} /> {prModal.department}
                   </span>
                   {waited != null && (
                     <>
-                      <span style={{ color: 'var(--app-text-3)' }}>·</span>
+                      <span style={{ color: 'var(--ink-2)' }}>·</span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <ClockCircleOutlined style={{ fontSize: 11, color: daysColor(waited) }} />
+                        <ClockCircleOutlined style={{ fontSize: 13, color: daysColor(waited) }} />
                         รอมาแล้ว <span style={{ color: daysColor(waited), fontWeight: 700 }}>{waited} วัน</span>
                       </span>
                     </>
@@ -2376,14 +2156,14 @@ const PageContent = () => {
             code === 1 ? 'approved' : code === 2 ? 'rejected' : ap?.status === 'approved' ? 'approved' : ap?.status === 'rejected' ? 'rejected' : undefined
           const headRows: HeadRow[] = [
             {
-              label: 'หัวหน้า IT', icon: <SafetyCertificateOutlined style={{ fontSize: 11 }} />,
+              label: 'หัวหน้า IT', icon: <SafetyCertificateOutlined style={{ fontSize: 13 }} />,
               decision: decisionOf(prModal.headerApprove, prModal.itHeadApproval),
               by:   prModal.headerApproveByName ?? prModal.itHeadApproval?.by,
               date: prModal.headerApproveDate ? fmtDate(prModal.headerApproveDate) : prModal.itHeadApproval?.date,
               note: prModal.headerComment ?? prModal.itHeadApproval?.note,
             },
             {
-              label: 'หัวหน้ากลุ่มภารกิจ', icon: <AuditOutlined style={{ fontSize: 11 }} />,
+              label: 'หัวหน้ากลุ่มภารกิจ', icon: <AuditOutlined style={{ fontSize: 13 }} />,
               decision: decisionOf(prModal.missionApprove, prModal.missionHeadApproval),
               by:   prModal.missionApproveByName ?? prModal.missionHeadApproval?.by,
               date: prModal.missionApproveDate ? fmtDate(prModal.missionApproveDate) : prModal.missionHeadApproval?.date,
@@ -2398,41 +2178,41 @@ const PageContent = () => {
                 <Alert
                   type="warning" showIcon style={{ height: '100%' }}
                   title={
-                    <span style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <UserOutlined style={{ fontSize: 11 }} /> ช่างผู้ซ่อม: <span style={{ color: 'var(--app-text)', fontWeight: 600 }}>{prModal.assignedTo || '-'}</span>
-                      {prModal.assignedDate && <span style={{ color: 'var(--app-text-2)', fontWeight: 400 }}>· รับงาน {prModal.assignedDate}</span>}
+                    <span style={{ fontSize: 14, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <UserOutlined style={{ fontSize: 13 }} /> ช่างผู้ซ่อม: <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{prModal.assignedTo || '-'}</span>
+                      {prModal.assignedDate && <span style={{ color: 'var(--ink-2)', fontWeight: 400 }}>· รับงาน {prModal.assignedDate}</span>}
                     </span>
                   }
                   description={
-                    <div style={{ fontSize: 11, color: 'var(--app-text-2)', display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
+                    <div style={{ fontSize: 13, color: 'var(--ink-2)', display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
                       {(() => {
                         const used = techWorkingDays(prModal)
                         if (used == null) return null
                         return (
                           <div>
-                            <span style={{ color: 'var(--app-text-3)' }}>ช่างใช้เวลาดำเนินการ: </span>
+                            <span style={{ color: 'var(--ink-2)' }}>ช่างใช้เวลาดำเนินการ: </span>
                             <span style={{ color: daysColor(used), fontWeight: 700 }}>{used} วัน</span>
-                            {prModal.estimatedDays != null && <span style={{ color: 'var(--app-text-3)' }}> / ขอไว้ {prModal.estimatedDays} วัน</span>}
+                            {prModal.estimatedDays != null && <span style={{ color: 'var(--ink-2)' }}> / ขอไว้ {prModal.estimatedDays} วัน</span>}
                           </div>
                         )
                       })()}
                       {rr && (
                         <div>
-                          <span style={{ color: 'var(--app-text-3)' }}>ผลการประเมิน: </span>
+                          <span style={{ color: 'var(--ink-2)' }}>ผลการประเมิน: </span>
                           <span style={{ color: rr.color, fontWeight: 700 }}>{rr.label}</span>
                         </div>
                       )}
                       {prModal.technicianNote && (
-                        <div><span style={{ color: 'var(--app-text-3)' }}>บันทึกของช่าง: </span><span style={{ color: 'var(--app-text)' }}>{prModal.technicianNote}</span></div>
+                        <div><span style={{ color: 'var(--ink-2)' }}>บันทึกของช่าง: </span><span style={{ color: 'var(--ink)' }}>{prModal.technicianNote}</span></div>
                       )}
                       {prModal.partsUsed && (
-                        <div><span style={{ color: 'var(--app-text-3)' }}>อะไหล่ที่ใช้/ต้องซื้อ: </span><span style={{ color: 'var(--app-text)' }}>{prModal.partsUsed}</span></div>
+                        <div><span style={{ color: 'var(--ink-2)' }}>อะไหล่ที่ใช้/ต้องซื้อ: </span><span style={{ color: 'var(--ink)' }}>{prModal.partsUsed}</span></div>
                       )}
                       {prModal.replacementNote && (
-                        <div><span style={{ color: 'var(--app-text-3)' }}>ข้อเสนอแนะซื้อทดแทน: </span><span style={{ color: 'var(--app-text)' }}>{prModal.replacementNote}</span></div>
+                        <div><span style={{ color: 'var(--ink-2)' }}>ข้อเสนอแนะซื้อทดแทน: </span><span style={{ color: 'var(--ink)' }}>{prModal.replacementNote}</span></div>
                       )}
                       {prModal.externalServiceNote && (
-                        <div><span style={{ color: 'var(--app-text-3)' }}>ส่งซ่อมภายนอก: </span><span style={{ color: 'var(--app-text)' }}>{prModal.externalServiceNote}</span></div>
+                        <div><span style={{ color: 'var(--ink-2)' }}>ส่งซ่อมภายนอก: </span><span style={{ color: 'var(--ink)' }}>{prModal.externalServiceNote}</span></div>
                       )}
                     </div>
                   }
@@ -2443,18 +2223,18 @@ const PageContent = () => {
                 <Col xs={24} md={12}>
                   <Alert
                     type="success" showIcon style={{ height: '100%' }}
-                    title={<span style={{ fontSize: 12, color: 'var(--app-text)' }}>ความเห็น / ผลพิจารณาของหัวหน้า</span>}
+                    title={<span style={{ fontSize: 14, color: 'var(--ink)' }}>ความเห็น / ผลพิจารณาของหัวหน้า</span>}
                     description={
-                      <div style={{ fontSize: 11, color: 'var(--app-text-2)', display: 'flex', flexDirection: 'column', gap: 5, marginTop: 4 }}>
+                      <div style={{ fontSize: 13, color: 'var(--ink-2)', display: 'flex', flexDirection: 'column', gap: 5, marginTop: 4 }}>
                         {headRows.map(({ label, icon, decision, by, date, note }) => {
-                          const color = decision === 'approved' ? '#22c55e' : decision === 'rejected' ? '#ef4444' : 'var(--app-text-2)'
+                          const color = decision === 'approved' ? 'var(--c-green)' : decision === 'rejected' ? 'var(--c-red)' : 'var(--ink-2)'
                           return (
                             <div key={label} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 6px' }}>
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--app-text-3)' }}>{icon}{label}:</span>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--ink-2)' }}>{icon}{label}:</span>
                               {decision && <span style={{ color, fontWeight: 700 }}>{decision === 'approved' ? 'อนุมัติ' : 'ไม่อนุมัติ'}</span>}
-                              {by && <><span style={{ color: 'var(--app-text-3)' }}>·</span><span style={{ color: 'var(--app-text)' }}>{by}</span></>}
-                              {date && <><span style={{ color: 'var(--app-text-3)' }}>·</span><span>{date}</span></>}
-                              {note && <div style={{ width: '100%', color: 'var(--app-text-2)' }}><span style={{ color: 'var(--app-text-3)' }}>ความเห็น: </span>{note}</div>}
+                              {by && <><span style={{ color: 'var(--ink-2)' }}>·</span><span style={{ color: 'var(--ink)' }}>{by}</span></>}
+                              {date && <><span style={{ color: 'var(--ink-2)' }}>·</span><span>{date}</span></>}
+                              {note && <div style={{ width: '100%', color: 'var(--ink-2)' }}><span style={{ color: 'var(--ink-2)' }}>ความเห็น: </span>{note}</div>}
                             </div>
                           )
                         })}
@@ -2466,7 +2246,7 @@ const PageContent = () => {
             </Row>
           )
         })()}
-        <ConfigProvider theme={{ algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { colorPrimary: '#f97316', colorPrimaryHover: '#fb923c', colorPrimaryActive: '#ea580c' } }}>
+        <ConfigProvider theme={{ token: { colorPrimary: '#c2410c' } }}>
           <Form form={prForm} layout="vertical" onFinish={handleIssuePR}>
             <Form.Item name="prNumber" label="เลขที่ใบ PR" rules={[{ required: true, message: 'กรุณาระบุเลขที่ใบ PR' }]}>
               <Input placeholder="เช่น PR-2026-00123" />
@@ -2489,59 +2269,56 @@ const PageContent = () => {
       <Modal
         title={
           <span>
-            <CheckSquareOutlined style={{ color: '#22c55e', marginRight: 8 }} />
+            <CheckSquareOutlined style={{ color: 'var(--c-green)', marginRight: 8 }} />
             บันทึกผลการซ่อม
-            <code style={{ color: '#a78bfa', fontSize: 12, marginLeft: 10, fontWeight: 400 }}>{resultModal?.id}</code>
+            <code style={{ color: 'var(--c-violet)', fontSize: 14, marginLeft: 10, fontWeight: 400 }}>{resultModal?.id}</code>
           </span>
         }
         open={!!resultModal}
         onCancel={() => { setResultModal(null); resultForm.resetFields() }}
         onOk={() => resultForm.submit()}
         okText="บันทึกผล" cancelText="ยกเลิก"
-        okButtonProps={{ style: { background: '#16a34a', borderColor: '#16a34a' } }}
         width={1100}
       >
         {resultModal && (() => {
           const devTypeLabel = DEVICE_TYPE_LABEL[resultModal.deviceType] ?? resultModal.deviceType
-          const probCat = PROBLEM_CATEGORY_LABEL[resultModal.problemCategory] ?? { label: resultModal.problemCategory, color: 'var(--app-text-2)' }
+          const probCat = PROBLEM_CATEGORY_LABEL[resultModal.problemCategory] ?? { label: resultModal.problemCategory, color: 'var(--ink-2)' }
           return (
             <Descriptions
               column={4}
               size="small"
               bordered
               styles={{
-                label:   { color: 'var(--app-text-2)', background: 'var(--app-bg)', fontSize: 11, padding: '6px 10px', width: 100 },
-                content: { background: 'var(--app-surface)', color: 'var(--app-text)', fontSize: 12, padding: '6px 10px' },
+                label:   { color: 'var(--ink-2)', background: 'var(--app-bg)', fontSize: 13, padding: '6px 10px', width: 100 },
+                content: { background: 'var(--app-surface)', color: 'var(--ink)', fontSize: 14, padding: '6px 10px' },
               }}
               style={{ marginBottom: 16 }}
             >
               <Descriptions.Item label="เลขที่">
-                <code style={{ color: '#a78bfa', fontWeight: 700 }}>{resultModal.id}</code>
+                <code style={{ color: 'var(--c-violet)', fontWeight: 700 }}>{resultModal.id}</code>
               </Descriptions.Item>
-              <Descriptions.Item label="วันที่แจ้ง">{resultModal.requestDate}</Descriptions.Item>
+              <Descriptions.Item label="วันที่แจ้ง">{resultModal.createdAtIso ? fmtDate(resultModal.createdAtIso) : resultModal.requestDate}</Descriptions.Item>
               <Descriptions.Item label="ความเร่งด่วน" span={2}>
-                <Tag color={urgencyConfig[resultModal.urgency].color} style={{ margin: 0 }}>
-                  {urgencyConfig[resultModal.urgency].label}
-                </Tag>
+                <UrgencyPill v={resultModal.urgency} />
               </Descriptions.Item>
 
               <Descriptions.Item label="ผู้แจ้ง">{resultModal.requesterName}</Descriptions.Item>
               <Descriptions.Item label="หน่วยงาน" span={2}>{resultModal.department}</Descriptions.Item>
-              <Descriptions.Item label="เบอร์"><code style={{ color: 'var(--app-text)' }}>{resultModal.phone}</code></Descriptions.Item>
+              <Descriptions.Item label="เบอร์"><code style={{ color: 'var(--ink)' }}>{resultModal.phone}</code></Descriptions.Item>
 
               <Descriptions.Item label="ประเภท">{devTypeLabel}</Descriptions.Item>
               <Descriptions.Item label="ยี่ห้อ / รุ่น" span={3}>
-                <Text style={{ color: 'var(--app-text)', fontWeight: 600 }}>{resultModal.deviceBrand}</Text>
+                <Text style={{ color: 'var(--ink)', fontWeight: 600 }}>{resultModal.deviceBrand}</Text>
               </Descriptions.Item>
 
               {resultModal.assetNo && (
                 <Descriptions.Item label="เลขครุภัณฑ์" span={resultModal.deviceSerial ? 2 : 4}>
-                  <code style={{ color: '#a78bfa' }}>{resultModal.assetNo}</code>
+                  <code style={{ color: 'var(--c-violet)' }}>{resultModal.assetNo}</code>
                 </Descriptions.Item>
               )}
               {resultModal.deviceSerial && (
                 <Descriptions.Item label="Serial" span={resultModal.assetNo ? 2 : 4}>
-                  <code style={{ color: '#fb923c' }}>{resultModal.deviceSerial}</code>
+                  <code style={{ color: 'var(--c-orange)' }}>{resultModal.deviceSerial}</code>
                 </Descriptions.Item>
               )}
               {resultModal.deviceLocation && (
@@ -2549,11 +2326,11 @@ const PageContent = () => {
               )}
 
               <Descriptions.Item label="หมวดหมู่" span={4}>
-                <Tag style={{ color: probCat.color, borderColor: probCat.color + '55', background: 'transparent', margin: 0 }}>
+                <Tag style={{ color: probCat.color, borderColor: tint(probCat.color, 33), background: 'transparent', margin: 0 }}>
                   {probCat.label}
                 </Tag>
               </Descriptions.Item>
-              <Descriptions.Item label="อาการที่แจ้ง" span={4} styles={{ content: { whiteSpace: 'pre-wrap', lineHeight: 1.6, color: 'var(--app-text)', fontSize: 12, padding: '6px 10px', background: 'var(--app-surface)' } }}>
+              <Descriptions.Item label="อาการที่แจ้ง" span={4} styles={{ content: { whiteSpace: 'pre-wrap', lineHeight: 1.6, color: 'var(--ink)', fontSize: 14, padding: '6px 10px', background: 'var(--app-surface)' } }}>
                 {resultModal.symptom}
               </Descriptions.Item>
             </Descriptions>
@@ -2563,21 +2340,21 @@ const PageContent = () => {
               {/* ── Result options 2×2 grid ── */}
               <Form.Item
                 name="repair_assessment_id"
-                label={<span style={{ color: 'var(--app-text)', fontWeight: 600, fontSize: 13 }}>ประเมินการซ่อม</span>}
+                label={<span style={{ color: 'var(--ink)', fontWeight: 600, fontSize: 14 }}>ประเมินการซ่อม</span>}
                 rules={[{ required: true, message: 'กรุณาเลือกผลการซ่อม' }]}
               >
                 <Radio.Group style={{ width: '100%' }}>
                   <Row gutter={[8, 8]}>
                     {assessments.map(a => {
                       const key = ASSESSMENT_ID_TO_RESULT[a.repair_assessment_id]
-                      const cfg = key ? repairResultConfig[key] : { color: 'var(--app-text-2)', label: a.assessment_name }
+                      const cfg = key ? repairResultConfig[key] : { color: 'var(--ink-2)', label: a.assessment_name }
                       const desc = key ? ASSESSMENT_DESC[key] : ''
                       return (
                         <Col span={12} key={a.repair_assessment_id}>
-                          <Radio value={a.repair_assessment_id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 14px', border: `1px solid #1e293b`, borderRadius: 8, width: '100%', margin: 0, background: 'var(--app-bg)', cursor: 'pointer' }}>
+                          <Radio value={a.repair_assessment_id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 14px', border: `1px solid var(--line)`, borderRadius: 8, width: '100%', margin: 0, background: 'var(--app-bg)', cursor: 'pointer' }}>
                             <div>
-                              <div style={{ color: cfg.color, fontWeight: 700, fontSize: 12, lineHeight: 1.5 }}>{a.assessment_name}</div>
-                              {desc && <div style={{ color: 'var(--app-text-3)', fontSize: 10, marginTop: 2 }}>{desc}</div>}
+                              <div style={{ color: cfg.color, fontWeight: 700, fontSize: 14, lineHeight: 1.5 }}>{a.assessment_name}</div>
+                              {desc && <div style={{ color: 'var(--ink-2)', fontSize: 13, marginTop: 2 }}>{desc}</div>}
                             </div>
                           </Radio>
                         </Col>
@@ -2585,7 +2362,7 @@ const PageContent = () => {
                     })}
                     {assessments.length === 0 && (
                       <Col span={24}>
-                        <div style={{ color: 'var(--app-text-3)', fontSize: 11, padding: '12px 0', textAlign: 'center' }}>
+                        <div style={{ color: 'var(--ink-2)', fontSize: 13, padding: '12px 0', textAlign: 'center' }}>
                           กำลังโหลดตัวเลือก…
                         </div>
                       </Col>
@@ -2622,10 +2399,10 @@ const PageContent = () => {
                           </Form.Item>
                           <Form.Item
                             name="return_status_id"
-                            label={<span style={{ color: 'var(--app-text)', fontWeight: 600 }}>การส่งคืนครุภัณฑ์ที่ซ่อมไม่ได้</span>}
+                            label={<span style={{ color: 'var(--ink)', fontWeight: 600 }}>การส่งคืนครุภัณฑ์ที่ซ่อมไม่ได้</span>}
                             rules={[{ required: true, message: 'กรุณาเลือกการจัดการครุภัณฑ์' }]}
                             extra={
-                              <span style={{ color: '#f59e0b', fontSize: 11 }}>
+                              <span style={{ color: 'var(--c-amber)', fontSize: 13 }}>
                                 ⚠ ต้องส่งคืนเพื่อป้องกันการสูญหาย และให้สามารถคืนพัสดุได้หลังได้ครุภัณฑ์ใหม่
                               </span>
                             }
@@ -2637,8 +2414,8 @@ const PageContent = () => {
                                   const cfg = REPLACEMENT_HANDOVER_CONFIG[key]
                                   return (
                                     <Col span={12} key={id}>
-                                      <Radio value={id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', border: '1px solid #1e293b', borderRadius: 8, width: '100%', margin: 0, background: 'var(--app-bg)', cursor: 'pointer' }}>
-                                        <span style={{ color: cfg.color, fontWeight: 600, fontSize: 12 }}>{cfg.label}</span>
+                                      <Radio value={id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', border: '1px solid var(--line)', borderRadius: 8, width: '100%', margin: 0, background: 'var(--app-bg)', cursor: 'pointer' }}>
+                                        <span style={{ color: cfg.color, fontWeight: 600, fontSize: 14 }}>{cfg.label}</span>
                                       </Radio>
                                     </Col>
                                   )
@@ -2656,13 +2433,13 @@ const PageContent = () => {
               {/* ── Repair note ── */}
               <Form.Item
                 name="assessment_detail"
-                label={<span style={{ color: 'var(--app-text)', fontWeight: 600 }}>บันทึกรายละเอียดการซ่อม</span>}
+                label={<span style={{ color: 'var(--ink)', fontWeight: 600 }}>บันทึกรายละเอียดการซ่อม</span>}
                 rules={[{ required: true, message: 'กรุณาบันทึกรายละเอียด' }]}
               >
                 <TextArea
                   rows={4}
                   placeholder="อธิบายขั้นตอนที่ดำเนินการ อาการที่ตรวจพบ สาเหตุ และวิธีแก้ไข..."
-                  style={{ fontSize: 13 }}
+                  style={{ fontSize: 14 }}
                 />
               </Form.Item>
         </Form>
@@ -2672,7 +2449,7 @@ const PageContent = () => {
       <Modal
         title={
           <span>
-            <SafetyCertificateOutlined style={{ color: '#a78bfa', marginRight: 8 }} />
+            <SafetyCertificateOutlined style={{ color: 'var(--c-violet)', marginRight: 8 }} />
             พิจารณาอนุมัติ — {approvalModal?.req.id}
           </span>
         }
@@ -2692,41 +2469,41 @@ const PageContent = () => {
           return (
           <>
           <Descriptions column={1} size="small" bordered
-            styles={{ label: { color: 'var(--app-text-2)', background: 'var(--app-bg)', width: 130 }, content: { background: 'var(--app-surface)', color: 'var(--app-text)' } }}
+            styles={{ label: { color: 'var(--ink-2)', background: 'var(--app-bg)', width: 130 }, content: { background: 'var(--app-surface)', color: 'var(--ink)' } }}
             style={{ marginBottom: 16 }}
           >
             <Descriptions.Item label="อุปกรณ์">
               {req.deviceBrand}
-              {req.assetNo && <code style={{ color: '#fb923c', fontSize: 11, marginLeft: 8 }}>{req.assetNo}</code>}
+              {req.assetNo && <code style={{ color: 'var(--c-orange)', fontSize: 13, marginLeft: 8 }}>{req.assetNo}</code>}
             </Descriptions.Item>
             <Descriptions.Item label="หน่วยงาน">{req.department}{req.deviceLocation ? ` · ${req.deviceLocation}` : ''}</Descriptions.Item>
-            <Descriptions.Item label="อาการ" styles={{ content: { fontSize: 12, color: 'var(--app-text-2)', whiteSpace: 'pre-wrap' } }}>
+            <Descriptions.Item label="อาการ" styles={{ content: { fontSize: 14, color: 'var(--ink-2)', whiteSpace: 'pre-wrap' } }}>
               {req.symptom}
             </Descriptions.Item>
             {req.assignedTo && (
               <Descriptions.Item label="ช่างผู้รับผิดชอบ">
-                <ToolOutlined style={{ color: '#6ee7b7', marginRight: 6 }} />{req.assignedTo}
-                {req.assignedDate && <span style={{ color: 'var(--app-text-3)', fontSize: 11, marginLeft: 8 }}>รับงาน {req.assignedDate}</span>}
+                <ToolOutlined style={{ color: 'var(--c-green)', marginRight: 6 }} />{req.assignedTo}
+                {req.assignedDate && <span style={{ color: 'var(--ink-2)', fontSize: 13, marginLeft: 8 }}>รับงาน {req.assignedDate}</span>}
               </Descriptions.Item>
             )}
             {(req.estimatedDays != null || dueIso || exts.length > 0) && (
               <Descriptions.Item label="กำหนดเวลาซ่อม">
                 <Space size={8} wrap>
                   {req.estimatedDays != null && (
-                    <Tag style={{ color: '#a78bfa', borderColor: '#a78bfa44', background: 'transparent', margin: 0 }}>
+                    <Tag style={{ color: 'var(--c-violet)', borderColor: tint('var(--c-violet)', 30), background: 'transparent', margin: 0 }}>
                       ขอเวลา {req.estimatedDays} วัน
                     </Tag>
                   )}
                   {exts.length > 0 && firstIso ? (
-                    <span style={{ color: 'var(--app-text-2)', fontSize: 12 }}>
+                    <span style={{ color: 'var(--ink-2)', fontSize: 14 }}>
                       สัญญาแรก {fmtDate(firstIso)}
-                      <span style={{ color: '#f59e0b', fontWeight: 600, margin: '0 6px' }}>ผลัดสัญญา {exts.length} ครั้ง</span>
-                      {dueIso && <span style={{ color: 'var(--app-text)', fontWeight: 600 }}>กำหนดล่าสุด {fmtDate(dueIso)}</span>}
+                      <span style={{ color: 'var(--c-amber)', fontWeight: 600, margin: '0 6px' }}>ผลัดสัญญา {exts.length} ครั้ง</span>
+                      {dueIso && <span style={{ color: 'var(--ink)', fontWeight: 600 }}>กำหนดล่าสุด {fmtDate(dueIso)}</span>}
                     </span>
                   ) : (
-                    dueIso && <span style={{ color: 'var(--app-text-2)', fontSize: 12 }}>ครบกำหนด {fmtDate(dueIso)}</span>
+                    dueIso && <span style={{ color: 'var(--ink-2)', fontSize: 14 }}>ครบกำหนด {fmtDate(dueIso)}</span>
                   )}
-                  {ds && <Tag style={{ color: ds.color, borderColor: ds.color + '55', background: 'transparent', margin: 0 }}>{ds.label}</Tag>}
+                  {ds && <Tag style={{ color: ds.color, borderColor: tint(ds.color, 33), background: 'transparent', margin: 0 }}>{ds.label}</Tag>}
                 </Space>
               </Descriptions.Item>
             )}
@@ -2734,14 +2511,14 @@ const PageContent = () => {
               <Descriptions.Item label="ประวัติผลัดสัญญา">
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   {exts.map((ex, i) => (
-                    <div key={i} style={{ fontSize: 12 }}>
-                      <span style={{ color: '#f59e0b', fontWeight: 600 }}>+{ex.days} วัน</span>
+                    <div key={i} style={{ fontSize: 14 }}>
+                      <span style={{ color: 'var(--c-amber)', fontWeight: 600 }}>+{ex.days} วัน</span>
                       {ex.prevDueIso && ex.newDueIso && (
-                        <span style={{ color: 'var(--app-text-2)', marginLeft: 6 }}>{fmtDate(ex.prevDueIso)} → {fmtDate(ex.newDueIso)}</span>
+                        <span style={{ color: 'var(--ink-2)', marginLeft: 6 }}>{fmtDate(ex.prevDueIso)} → {fmtDate(ex.newDueIso)}</span>
                       )}
-                      <span style={{ color: 'var(--app-text-3)', margin: '0 6px' }}>({ex.date})</span>
-                      <span style={{ color: 'var(--app-text-2)' }}>{ex.reason}</span>
-                      {ex.by && <span style={{ color: 'var(--app-text-3)', marginLeft: 6 }}>— {ex.by}</span>}
+                      <span style={{ color: 'var(--ink-2)', margin: '0 6px' }}>({ex.date})</span>
+                      <span style={{ color: 'var(--ink-2)' }}>{ex.reason}</span>
+                      {ex.by && <span style={{ color: 'var(--ink-2)', marginLeft: 6 }}>— {ex.by}</span>}
                     </div>
                   ))}
                 </div>
@@ -2754,11 +2531,11 @@ const PageContent = () => {
                 </Tag>
               )}
             </Descriptions.Item>
-            <Descriptions.Item label="ความเห็นช่าง" styles={{ content: { fontSize: 12, color: 'var(--app-text-2)', whiteSpace: 'pre-wrap' } }}>
+            <Descriptions.Item label="ความเห็นช่าง" styles={{ content: { fontSize: 14, color: 'var(--ink-2)', whiteSpace: 'pre-wrap' } }}>
               {req.replacementNote || req.prNote || req.technicianNote}
             </Descriptions.Item>
             {req.partsUsed && (
-              <Descriptions.Item label="อะไหล่ที่ใช้" styles={{ content: { fontSize: 12, color: 'var(--app-text-2)', whiteSpace: 'pre-wrap' } }}>
+              <Descriptions.Item label="อะไหล่ที่ใช้" styles={{ content: { fontSize: 14, color: 'var(--ink-2)', whiteSpace: 'pre-wrap' } }}>
                 {req.partsUsed}
               </Descriptions.Item>
             )}
@@ -2766,10 +2543,10 @@ const PageContent = () => {
               <Descriptions.Item label="ติดตาม PR">
                 <Space size={8} wrap>
                   {req.prNumber && (
-                    <code style={{ color: '#fb923c', fontSize: 12, background: '#1c0f00', padding: '1px 6px', borderRadius: 4 }}>{req.prNumber}</code>
+                    <code style={{ color: 'var(--c-orange)', fontSize: 14, background: tint('var(--c-orange)', 12), padding: '1px 6px', borderRadius: 4 }}>{req.prNumber}</code>
                   )}
                   {req.prTrackingStatus && (
-                    <Tag style={{ color: PR_TRACKING_CONFIG[req.prTrackingStatus].color, borderColor: PR_TRACKING_CONFIG[req.prTrackingStatus].color + '55', background: 'transparent', margin: 0 }}>
+                    <Tag style={{ color: PR_TRACKING_CONFIG[req.prTrackingStatus].color, borderColor: tint(PR_TRACKING_CONFIG[req.prTrackingStatus].color, 33), background: 'transparent', margin: 0 }}>
                       {PR_TRACKING_CONFIG[req.prTrackingStatus].label}
                     </Tag>
                   )}
@@ -2779,14 +2556,14 @@ const PageContent = () => {
             {approvalModal.level === 'mission_head' && req.itHeadApproval && (
               <Descriptions.Item label="มติหัวหน้า IT">
                 <Tag color="success">อนุมัติแล้ว</Tag>
-                <span style={{ color: 'var(--app-text-2)', fontSize: 11, marginLeft: 8 }}>{req.itHeadApproval.note}</span>
+                <span style={{ color: 'var(--ink-2)', fontSize: 13, marginLeft: 8 }}>{req.itHeadApproval.note}</span>
               </Descriptions.Item>
             )}
           </Descriptions>
 
           {(approvalImagesLoading || approvalImages.length > 0) && (
             <div style={{ marginBottom: 16 }}>
-              <Text style={{ color: 'var(--app-text-2)', fontSize: 12, display: 'block', marginBottom: 8 }}>ภาพถ่ายอาการ</Text>
+              <Text style={{ color: 'var(--ink-2)', fontSize: 14, display: 'block', marginBottom: 8 }}>ภาพถ่ายอาการ</Text>
               {approvalImagesLoading ? (
                 <Spin size="small" />
               ) : (
@@ -2798,7 +2575,7 @@ const PageContent = () => {
                         src={withBase(`/api/v1/it/repair-request-images/${img.it_repair_request_image_id}/file`)}
                         width={96}
                         height={96}
-                        style={{ objectFit: 'cover', borderRadius: 6, border: '1px solid #334155' }}
+                        style={{ objectFit: 'cover', borderRadius: 6, border: '1px solid var(--line)' }}
                       />
                     ))}
                   </Space>
@@ -2813,10 +2590,10 @@ const PageContent = () => {
           <Form.Item name="decision" label="มติ" rules={[{ required: true, message: 'กรุณาเลือกมติ' }]}>
             <Radio.Group>
               <Radio.Button value="approved">
-                <CheckCircleOutlined style={{ marginRight: 4, color: '#22c55e' }} />อนุมัติ
+                <CheckCircleOutlined style={{ marginRight: 4, color: 'var(--c-green)' }} />อนุมัติ
               </Radio.Button>
               <Radio.Button value="rejected">
-                <CloseCircleOutlined style={{ marginRight: 4, color: '#ef4444' }} />ปฏิเสธ
+                <CloseCircleOutlined style={{ marginRight: 4, color: 'var(--c-red)' }} />ปฏิเสธ
               </Radio.Button>
             </Radio.Group>
           </Form.Item>
@@ -2839,19 +2616,18 @@ const PageContent = () => {
 
       {/* ══ Take Job Modal ════════════════════════════════════════════════════ */}
       <Modal
-        title={<span><CheckSquareOutlined style={{ color: '#7c3aed', marginRight: 8 }} />รับงานซ่อม<code style={{ color: '#a78bfa', fontSize: 12, marginLeft: 8, fontWeight: 400 }}>{takeModal?.id}</code></span>}
+        title={<span><CheckSquareOutlined style={{ color: 'var(--c-violet)', marginRight: 8 }} />รับงานซ่อม<code style={{ color: 'var(--c-violet)', fontSize: 14, marginLeft: 8, fontWeight: 400 }}>{takeModal?.id}</code></span>}
         open={!!takeModal}
         onCancel={() => { setTakeModal(null); takeForm.resetFields() }}
         onOk={() => takeForm.submit()}
         okText="รับงาน — เริ่มซ่อม" cancelText="ยกเลิก"
-        okButtonProps={{ style: { background: '#7c3aed', borderColor: '#7c3aed' } }}
         width={460}
       >
         {takeModal && (
           <Alert
             type="info" showIcon style={{ marginBottom: 16 }}
-            title={<span style={{ fontSize: 13, color: 'var(--app-text)' }}>{takeModal.deviceBrand}</span>}
-            description={<span style={{ fontSize: 12, color: 'var(--app-text-2)' }}>{takeModal.department}{takeModal.deviceLocation ? ' · ' + takeModal.deviceLocation : ''}</span>}
+            title={<span style={{ fontSize: 14, color: 'var(--ink)' }}>{takeModal.deviceBrand}</span>}
+            description={<span style={{ fontSize: 14, color: 'var(--ink-2)' }}>{takeModal.department}{takeModal.deviceLocation ? ' · ' + takeModal.deviceLocation : ''}</span>}
           />
         )}
         <Form
@@ -2867,7 +2643,7 @@ const PageContent = () => {
           <Form.Item
             name="it_priority_level_id"
             label="ความเร่งด่วน (ช่างประเมิน)"
-            extra={<span style={{ color: 'var(--app-text-3)', fontSize: 11 }}>ช่างกำหนดระดับความเร่งด่วนของงานนี้เอง</span>}
+            extra={<span style={{ color: 'var(--ink-2)', fontSize: 13 }}>ช่างกำหนดระดับความเร่งด่วนของงานนี้เอง</span>}
             rules={[{ required: true, message: 'กรุณาเลือกความเร่งด่วน' }]}
           >
             <Select
@@ -2878,9 +2654,9 @@ const PageContent = () => {
                   value: p.it_priority_level_id,
                   label: (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ width: 9, height: 9, borderRadius: '50%', background: URGENCY_DOT[u], boxShadow: `0 0 6px ${URGENCY_DOT[u]}99`, flexShrink: 0 }} />
-                      <span style={{ color: 'var(--app-text)' }}>{p.name}</span>
-                      {p.description && <span style={{ color: 'var(--app-text-3)', fontSize: 11 }}>· {p.description}</span>}
+                      <span style={{ width: 9, height: 9, borderRadius: '50%', background: URGENCY_DOT[u], flexShrink: 0 }} />
+                      <span style={{ color: 'var(--ink)' }}>{p.name}</span>
+                      {p.description && <span style={{ color: 'var(--ink-2)', fontSize: 13 }}>· {p.description}</span>}
                     </span>
                   ),
                 }
@@ -2890,7 +2666,7 @@ const PageContent = () => {
           <Form.Item
             name="dueDate"
             label="กำหนดวันที่จะซ่อมเสร็จ"
-            extra={<span style={{ color: 'var(--app-text-3)', fontSize: 11 }}>เลือกวันที่ — ระบบจะคำนวณจำนวนวันให้อัตโนมัติ</span>}
+            extra={<span style={{ color: 'var(--ink-2)', fontSize: 13 }}>เลือกวันที่ — ระบบจะคำนวณจำนวนวันให้อัตโนมัติ</span>}
             rules={[{ required: true, message: 'กรุณาเลือกวันที่จะเสร็จ' }]}
           >
             <DatePicker
@@ -2907,12 +2683,12 @@ const PageContent = () => {
               const days = due.startOf('day').diff(dayjs().startOf('day'), 'day')
               const color = daysColor(days)
               return (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 8, background: color + '14', border: `1px solid ${color}33`, marginBottom: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 8, background: tint(color, 8), border: `1px solid ${tint(color, 20)}`, marginBottom: 8 }}>
                   <ClockCircleOutlined style={{ color }} />
-                  <span style={{ color: 'var(--app-text-2)', fontSize: 13 }}>ระยะเวลาซ่อม</span>
+                  <span style={{ color: 'var(--ink-2)', fontSize: 14 }}>ระยะเวลาซ่อม</span>
                   <span style={{ color, fontWeight: 700, fontSize: 16 }}>{days}</span>
-                  <span style={{ color: 'var(--app-text-2)', fontSize: 13 }}>วัน</span>
-                  <span style={{ color: 'var(--app-text-3)', fontSize: 12, marginLeft: 'auto' }}>ครบกำหนด {due.format('DD/MM/YYYY')}</span>
+                  <span style={{ color: 'var(--ink-2)', fontSize: 14 }}>วัน</span>
+                  <span style={{ color: 'var(--ink-2)', fontSize: 14, marginLeft: 'auto' }}>ครบกำหนด {due.format('DD/MM/YYYY')}</span>
                 </div>
               )
             }}
@@ -2922,7 +2698,7 @@ const PageContent = () => {
 
       {/* ══ Reject Job Modal ══════════════════════════════════════════════════ */}
       <Modal
-        title={<span><CloseCircleOutlined style={{ color: '#dc2626', marginRight: 8 }} />ปฏิเสธงานซ่อม<code style={{ color: '#a78bfa', fontSize: 12, marginLeft: 8, fontWeight: 400 }}>{rejectModal?.id}</code></span>}
+        title={<span><CloseCircleOutlined style={{ color: 'var(--c-red)', marginRight: 8 }} />ปฏิเสธงานซ่อม<code style={{ color: 'var(--c-violet)', fontSize: 14, marginLeft: 8, fontWeight: 400 }}>{rejectModal?.id}</code></span>}
         open={!!rejectModal}
         onCancel={() => { setRejectModal(null); rejectForm.resetFields() }}
         onOk={() => rejectForm.submit()}
@@ -2933,8 +2709,8 @@ const PageContent = () => {
         {rejectModal && (
           <Alert
             type="warning" showIcon style={{ marginBottom: 16 }}
-            title={<span style={{ fontSize: 13, color: 'var(--app-text)' }}>{rejectModal.deviceBrand}</span>}
-            description={<span style={{ fontSize: 12, color: 'var(--app-text-2)' }}>{rejectModal.department}{rejectModal.deviceLocation ? ' · ' + rejectModal.deviceLocation : ''}</span>}
+            title={<span style={{ fontSize: 14, color: 'var(--ink)' }}>{rejectModal.deviceBrand}</span>}
+            description={<span style={{ fontSize: 14, color: 'var(--ink-2)' }}>{rejectModal.department}{rejectModal.deviceLocation ? ' · ' + rejectModal.deviceLocation : ''}</span>}
           />
         )}
         <Form form={rejectForm} layout="vertical" onFinish={submitRejectJob}>
@@ -2946,12 +2722,11 @@ const PageContent = () => {
 
       {/* ══ Extend Time Modal ═════════════════════════════════════════════════ */}
       <Modal
-        title={<span><ClockCircleOutlined style={{ color: '#f59e0b', marginRight: 8 }} />ขอเพิ่มระยะเวลาซ่อม<code style={{ color: '#a78bfa', fontSize: 12, marginLeft: 8, fontWeight: 400 }}>{extendModal?.id}</code></span>}
+        title={<span><ClockCircleOutlined style={{ color: 'var(--c-amber)', marginRight: 8 }} />ขอเพิ่มระยะเวลาซ่อม<code style={{ color: 'var(--c-violet)', fontSize: 14, marginLeft: 8, fontWeight: 400 }}>{extendModal?.id}</code></span>}
         open={!!extendModal}
         onCancel={() => { setExtendModal(null); extendForm.resetFields() }}
         onOk={() => extendForm.submit()}
         okText="ขอเพิ่มเวลา" cancelText="ยกเลิก"
-        okButtonProps={{ style: { background: '#f59e0b', borderColor: '#f59e0b' } }}
         width={460}
       >
         {extendModal && (() => {
@@ -2964,15 +2739,15 @@ const PageContent = () => {
           return (
             <Alert
               type="warning" showIcon style={{ marginBottom: 16 }}
-              title={<span style={{ fontSize: 13, color: 'var(--app-text)' }}>{extendModal.deviceBrand}</span>}
+              title={<span style={{ fontSize: 14, color: 'var(--ink)' }}>{extendModal.deviceBrand}</span>}
               description={
-                <span style={{ fontSize: 12, color: 'var(--app-text-2)' }}>
+                <span style={{ fontSize: 14, color: 'var(--ink-2)' }}>
                   {dueIso
                     ? extCount > 0 && firstIso
                       ? <>
                           สัญญาแรก {fmtDate(firstIso)}
-                          <span style={{ color: '#f59e0b', fontWeight: 600 }}> · ผลัดมาแล้ว {extCount} ครั้ง</span>
-                          {' · '}<span style={{ color: 'var(--app-text)', fontWeight: 600 }}>กำหนดล่าสุด {fmtDate(dueIso)}</span>
+                          <span style={{ color: 'var(--c-amber)', fontWeight: 600 }}> · ผลัดมาแล้ว {extCount} ครั้ง</span>
+                          {' · '}<span style={{ color: 'var(--ink)', fontWeight: 600 }}>กำหนดล่าสุด {fmtDate(dueIso)}</span>
                           {ds && <> · <span style={{ color: ds.color }}>{ds.label}</span></>}
                         </>
                       : <>
@@ -2989,7 +2764,7 @@ const PageContent = () => {
           <Form.Item
             name="newDueDate"
             label="กำหนดวันที่จะเสร็จใหม่"
-            extra={<span style={{ color: 'var(--app-text-3)', fontSize: 11 }}>เลือกวันที่ใหม่ — ระบบจะคำนวณจำนวนวันที่เพิ่มให้อัตโนมัติ</span>}
+            extra={<span style={{ color: 'var(--ink-2)', fontSize: 13 }}>เลือกวันที่ใหม่ — ระบบจะคำนวณจำนวนวันที่เพิ่มให้อัตโนมัติ</span>}
             rules={[{ required: true, message: 'กรุณาเลือกวันที่จะเสร็จใหม่' }]}
           >
             <DatePicker
@@ -3012,12 +2787,12 @@ const PageContent = () => {
               const base = (baseIso ? dayjs(baseIso) : dayjs()).startOf('day')
               const days = nd.startOf('day').diff(base, 'day')
               return (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 8, background: '#f59e0b14', border: '1px solid #f59e0b33', marginBottom: 16 }}>
-                  <ClockCircleOutlined style={{ color: '#f59e0b' }} />
-                  <span style={{ color: 'var(--app-text-2)', fontSize: 13 }}>เพิ่มอีก</span>
-                  <span style={{ color: '#f59e0b', fontWeight: 700, fontSize: 16 }}>{days}</span>
-                  <span style={{ color: 'var(--app-text-2)', fontSize: 13 }}>วัน</span>
-                  <span style={{ color: 'var(--app-text-3)', fontSize: 12, marginLeft: 'auto' }}>กำหนดใหม่ {nd.format('DD/MM/YYYY')}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 8, background: tint('var(--c-amber)', 8), border: `1px solid ${tint('var(--c-amber)', 25)}`, marginBottom: 16 }}>
+                  <ClockCircleOutlined style={{ color: 'var(--c-amber)' }} />
+                  <span style={{ color: 'var(--ink-2)', fontSize: 14 }}>เพิ่มอีก</span>
+                  <span style={{ color: 'var(--c-amber)', fontWeight: 700, fontSize: 16 }}>{days}</span>
+                  <span style={{ color: 'var(--ink-2)', fontSize: 14 }}>วัน</span>
+                  <span style={{ color: 'var(--ink-2)', fontSize: 14, marginLeft: 'auto' }}>กำหนดใหม่ {nd.format('DD/MM/YYYY')}</span>
                 </div>
               )
             }}
@@ -3030,37 +2805,36 @@ const PageContent = () => {
 
       {/* ══ Complete Modal — ปิดงานซ่อม (รับอะไหล่ / เสร็จสิ้น) ═══════════════════ */}
       <Modal
-        title={<span><CheckCircleOutlined style={{ color: '#16a34a', marginRight: 8 }} />บันทึกปิดงานซ่อม<code style={{ color: '#a78bfa', fontSize: 12, marginLeft: 8, fontWeight: 400 }}>{completeModal?.id}</code></span>}
+        title={<span><CheckCircleOutlined style={{ color: 'var(--c-green)', marginRight: 8 }} />บันทึกปิดงานซ่อม<code style={{ color: 'var(--c-violet)', fontSize: 14, marginLeft: 8, fontWeight: 400 }}>{completeModal?.id}</code></span>}
         open={!!completeModal}
         onCancel={() => { setCompleteModal(null); completeForm.resetFields() }}
         onOk={() => completeForm.submit()}
         okText="ยืนยันปิดงาน" cancelText="ยกเลิก"
         confirmLoading={completeSubmitting}
-        okButtonProps={{ style: { background: '#16a34a', borderColor: '#16a34a' } }}
         width={480}
       >
         {completeModal && (
           <Alert
             type="success" showIcon style={{ marginBottom: 16 }}
-            title={<span style={{ fontSize: 13, color: 'var(--app-text)' }}>{completeModal.deviceBrand}</span>}
+            title={<span style={{ fontSize: 14, color: 'var(--ink)' }}>{completeModal.deviceBrand}</span>}
             description={
-              <div style={{ fontSize: 12, color: 'var(--app-text-2)', display: 'flex', flexWrap: 'wrap', gap: '2px 6px', marginTop: 2 }}>
+              <div style={{ fontSize: 14, color: 'var(--ink-2)', display: 'flex', flexWrap: 'wrap', gap: '2px 6px', marginTop: 2 }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <UserOutlined style={{ fontSize: 11 }} /> ผู้ส่งซ่อม: <span style={{ color: 'var(--app-text)' }}>{completeModal.requesterName || '-'}</span>
+                  <UserOutlined style={{ fontSize: 13 }} /> ผู้ส่งซ่อม: <span style={{ color: 'var(--ink)' }}>{completeModal.requesterName || '-'}</span>
                 </span>
                 {completeModal.assetNo && (
                   <>
-                    <span style={{ color: 'var(--app-text-3)' }}>·</span>
+                    <span style={{ color: 'var(--ink-2)' }}>·</span>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <BarcodeOutlined style={{ fontSize: 11 }} /> {completeModal.assetNo}
+                      <BarcodeOutlined style={{ fontSize: 13 }} /> {completeModal.assetNo}
                     </span>
                   </>
                 )}
                 {completeModal.assignedTo && (
                   <>
-                    <span style={{ color: 'var(--app-text-3)' }}>·</span>
+                    <span style={{ color: 'var(--ink-2)' }}>·</span>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <ToolOutlined style={{ fontSize: 11 }} /> ช่าง: <span style={{ color: '#6ee7b7' }}>{completeModal.assignedTo}</span>
+                      <ToolOutlined style={{ fontSize: 13 }} /> ช่าง: <span style={{ color: 'var(--c-green)' }}>{completeModal.assignedTo}</span>
                     </span>
                   </>
                 )}
@@ -3072,7 +2846,7 @@ const PageContent = () => {
           <Form.Item
             name="completed_at"
             label="วันเวลาที่ซ่อมเสร็จจริง"
-            extra={<span style={{ color: 'var(--app-text-3)', fontSize: 11 }}>ค่าเริ่มต้นเป็นเวลาปัจจุบัน — ปรับได้ตามจริง</span>}
+            extra={<span style={{ color: 'var(--ink-2)', fontSize: 13 }}>ค่าเริ่มต้นเป็นเวลาปัจจุบัน — ปรับได้ตามจริง</span>}
             rules={[{ required: true, message: 'กรุณาระบุวันเวลาที่ซ่อมเสร็จ' }]}
           >
             <DatePicker
@@ -3099,7 +2873,7 @@ const PageContent = () => {
 
       {/* ══ Detail Modal ══════════════════════════════════════════════════════ */}
       <Modal
-        title={<span><InfoCircleOutlined style={{ color: '#a78bfa', marginRight: 8 }} />รายละเอียด {detailModal?.id}</span>}
+        title={<span><InfoCircleOutlined style={{ color: 'var(--c-violet)', marginRight: 8 }} />รายละเอียด {detailModal?.id}</span>}
         open={!!detailModal}
         onCancel={() => setDetailModal(null)}
         footer={
@@ -3108,7 +2882,7 @@ const PageContent = () => {
             {detailModal?.apiId && (
               <Button icon={<EditOutlined />} data-testid="repair-edit-btn" onClick={() => { setEditReq(detailModal); setDetailModal(null) }}>แก้ไขข้อมูล</Button>
             )}
-            <Button type="primary" icon={<PrinterOutlined />} style={{ background: '#6d28d9', borderColor: '#6d28d9' }}
+            <Button type="primary" icon={<PrinterOutlined />} style={{ background: 'var(--solid)', borderColor: 'var(--solid)' }}
               // ปิดหน้าต่างรายละเอียดก่อนเปิดใบส่งซ่อม — ไม่ซ้อน modal สองชั้น
               // (modal ซ้อนกับ iframe ตัวแสดง PDF ของเบราว์เซอร์ ทำให้หลังปิด PDF แล้วคลิกอะไรในหน้าไม่ได้)
               onClick={() => { if (!detailModal) return; setPrintSlip(detailModal); setDetailModal(null) }}>
@@ -3121,27 +2895,27 @@ const PageContent = () => {
         {detailModal && (
             <>
               <Descriptions column={2} size="small" bordered
-                styles={{ label: { color: 'var(--app-text-2)', background: 'var(--app-bg)', width: 130 }, content: { background: 'var(--app-surface)', color: 'var(--app-text)' } }}
+                styles={{ label: { color: 'var(--ink-2)', background: 'var(--app-bg)', width: 130 }, content: { background: 'var(--app-surface)', color: 'var(--ink)' } }}
               >
             <Descriptions.Item label="เลขที่คำร้อง">
-              <Text style={{ color: '#a78bfa', fontWeight: 700 }}>{detailModal.id}</Text>
+              <Text style={{ color: 'var(--c-violet)', fontWeight: 700 }}>{detailModal.id}</Text>
             </Descriptions.Item>
             <Descriptions.Item label="สถานะ">
-              <Tag color={statusConfig[detailModal.status].color}>{statusConfig[detailModal.status].label}</Tag>
+              <StatusPill v={detailModal.status} />
             </Descriptions.Item>
             <Descriptions.Item label="ผู้แจ้ง">{detailModal.requesterName}</Descriptions.Item>
             <Descriptions.Item label="หน่วยงาน">{detailModal.department}</Descriptions.Item>
             {detailModal.equipmentName && <Descriptions.Item label="ชื่อครุภัณฑ์" span={2}>{detailModal.equipmentName}</Descriptions.Item>}
             <Descriptions.Item label="ยี่ห้อ / รุ่น" span={1}>{detailModal.deviceBrand}</Descriptions.Item>
             <Descriptions.Item label="ประเภท" span={1}>{detailModal.deviceType}</Descriptions.Item>
-            {detailModal.assetNo && <Descriptions.Item label="เลขครุภัณฑ์" span={detailModal.deviceLocation ? 1 : 2}><code style={{ color: '#a78bfa' }}>{detailModal.assetNo}</code></Descriptions.Item>}
+            {detailModal.assetNo && <Descriptions.Item label="เลขครุภัณฑ์" span={detailModal.deviceLocation ? 1 : 2}><code style={{ color: 'var(--c-violet)' }}>{detailModal.assetNo}</code></Descriptions.Item>}
             {detailModal.deviceLocation && <Descriptions.Item label="สถานที่" span={detailModal.assetNo ? 1 : 2}>{detailModal.deviceLocation}</Descriptions.Item>}
             <Descriptions.Item label="อาการ" span={2}
-              styles={{ content: { whiteSpace: 'pre-wrap', color: 'var(--app-text)' } }}>{detailModal.symptom}</Descriptions.Item>
+              styles={{ content: { whiteSpace: 'pre-wrap', color: 'var(--ink)' } }}>{detailModal.symptom}</Descriptions.Item>
             <Descriptions.Item label="ผู้รับงาน" span={detailModal.assignedDate ? 1 : 2}>
               {detailModal.assignedTo
-                ? <Text style={{ color: '#6ee7b7' }}>{detailModal.assignedTo}</Text>
-                : <Text style={{ color: 'var(--app-text-3)' }}>— ยังไม่มีผู้รับงาน</Text>}
+                ? <Text style={{ color: 'var(--c-green)' }}>{detailModal.assignedTo}</Text>
+                : <Text style={{ color: 'var(--ink-2)' }}>— ยังไม่มีผู้รับงาน</Text>}
             </Descriptions.Item>
             {detailModal.assignedDate && <Descriptions.Item label="วันที่รับงาน" span={1}>{detailModal.assignedDate}</Descriptions.Item>}
             {(detailModal.estimatedDays != null || !!effectiveDueIso(detailModal) || (detailModal.extensions?.length ?? 0) > 0) && (() => {
@@ -3154,21 +2928,21 @@ const PageContent = () => {
                 <Descriptions.Item label="กำหนดเวลาซ่อม" span={2}>
                   <Space size={8} wrap>
                     {detailModal.estimatedDays != null && (
-                      <Tag style={{ color: '#a78bfa', borderColor: '#a78bfa44', background: 'transparent', margin: 0 }}>
+                      <Tag style={{ color: 'var(--c-violet)', borderColor: tint('var(--c-violet)', 30), background: 'transparent', margin: 0 }}>
                         ขอเวลา {detailModal.estimatedDays} วัน
                       </Tag>
                     )}
                     {extCount > 0 && firstIso ? (
-                      <span style={{ color: 'var(--app-text-2)', fontSize: 12 }}>
+                      <span style={{ color: 'var(--ink-2)', fontSize: 14 }}>
                         สัญญาแรก {fmtDate(firstIso)}
-                        <span style={{ color: '#f59e0b', fontWeight: 600, margin: '0 6px' }}>ผลัดสัญญา {extCount} ครั้ง</span>
-                        {dueIso && <span style={{ color: 'var(--app-text)', fontWeight: 600 }}>กำหนดล่าสุด {fmtDate(dueIso)}</span>}
+                        <span style={{ color: 'var(--c-amber)', fontWeight: 600, margin: '0 6px' }}>ผลัดสัญญา {extCount} ครั้ง</span>
+                        {dueIso && <span style={{ color: 'var(--ink)', fontWeight: 600 }}>กำหนดล่าสุด {fmtDate(dueIso)}</span>}
                       </span>
                     ) : (
-                      dueIso && <span style={{ color: 'var(--app-text-2)', fontSize: 12 }}>ครบกำหนด {fmtDate(dueIso)}</span>
+                      dueIso && <span style={{ color: 'var(--ink-2)', fontSize: 14 }}>ครบกำหนด {fmtDate(dueIso)}</span>
                     )}
                     {ds && detailModal.status === 'in_progress' && (
-                      <Tag style={{ color: ds.color, borderColor: ds.color + '55', background: 'transparent', margin: 0 }}>{ds.label}</Tag>
+                      <Tag style={{ color: ds.color, borderColor: tint(ds.color, 33), background: 'transparent', margin: 0 }}>{ds.label}</Tag>
                     )}
                   </Space>
                 </Descriptions.Item>
@@ -3178,14 +2952,14 @@ const PageContent = () => {
               <Descriptions.Item label="ประวัติขอเพิ่มเวลา" span={2}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   {detailModal.extensions.map((ex, i) => (
-                    <div key={i} style={{ fontSize: 12 }}>
-                      <span style={{ color: '#f59e0b', fontWeight: 600 }}>+{ex.days} วัน</span>
+                    <div key={i} style={{ fontSize: 14 }}>
+                      <span style={{ color: 'var(--c-amber)', fontWeight: 600 }}>+{ex.days} วัน</span>
                       {ex.prevDueIso && ex.newDueIso && (
-                        <span style={{ color: 'var(--app-text-2)', marginLeft: 6 }}>{fmtDate(ex.prevDueIso)} → {fmtDate(ex.newDueIso)}</span>
+                        <span style={{ color: 'var(--ink-2)', marginLeft: 6 }}>{fmtDate(ex.prevDueIso)} → {fmtDate(ex.newDueIso)}</span>
                       )}
-                      <span style={{ color: 'var(--app-text-3)', margin: '0 6px' }}>({ex.date})</span>
-                      <span style={{ color: 'var(--app-text-2)' }}>{ex.reason}</span>
-                      {ex.by && <span style={{ color: 'var(--app-text-3)', marginLeft: 6 }}>— {ex.by}</span>}
+                      <span style={{ color: 'var(--ink-2)', margin: '0 6px' }}>({ex.date})</span>
+                      <span style={{ color: 'var(--ink-2)' }}>{ex.reason}</span>
+                      {ex.by && <span style={{ color: 'var(--ink-2)', marginLeft: 6 }}>— {ex.by}</span>}
                     </div>
                   ))}
                 </div>
@@ -3193,7 +2967,7 @@ const PageContent = () => {
             )}
             {detailModal.repairResult && (
               <Descriptions.Item label="ผลการซ่อม" span={2}>
-                <Tag style={{ color: repairResultConfig[detailModal.repairResult].color, borderColor: repairResultConfig[detailModal.repairResult].color + '44' }}>
+                <Tag style={{ color: repairResultConfig[detailModal.repairResult].color, borderColor: tint(repairResultConfig[detailModal.repairResult].color, 27) }}>
                   {repairResultConfig[detailModal.repairResult].label}
                 </Tag>
               </Descriptions.Item>
@@ -3203,13 +2977,13 @@ const PageContent = () => {
                 styles={{ content: { whiteSpace: 'pre-wrap' } }}>{detailModal.technicianNote}</Descriptions.Item>
             )}
             {(detailModal.prNumber || detailModal.prNote || (detailModal.prDocuments?.length ?? 0) > 0) && (
-              <Descriptions.Item label={<span style={{ color: '#f97316' }}><ShoppingCartOutlined style={{ marginRight: 4 }} />ใบ PR</span>} span={2}
+              <Descriptions.Item label={<span style={{ color: 'var(--c-orange)' }}><ShoppingCartOutlined style={{ marginRight: 4 }} />ใบ PR</span>} span={2}
                 styles={{ content: { whiteSpace: 'pre-wrap' } }}>
                 {detailModal.prNumber && (
                   <div style={{ marginBottom: 4, display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <code style={{ color: '#f97316', fontWeight: 700, fontSize: 13 }}>{detailModal.prNumber}</code>
+                    <code style={{ color: 'var(--c-orange)', fontWeight: 700, fontSize: 14 }}>{detailModal.prNumber}</code>
                     {detailModal.prIssuedDate && (
-                      <span style={{ color: 'var(--app-text-3)', fontSize: 11 }}>ออกวันที่ {detailModal.prIssuedDate}</span>
+                      <span style={{ color: 'var(--ink-2)', fontSize: 13 }}>ออกวันที่ {detailModal.prIssuedDate}</span>
                     )}
                   </div>
                 )}
@@ -3219,18 +2993,18 @@ const PageContent = () => {
                       const doc = prDocTypes.find(x => x.id === d)
                       return (
                         <Tag key={d} icon={<CheckCircleOutlined />} style={{
-                          color: '#f97316', borderColor: '#f9731655', background: 'transparent', fontSize: 11,
+                          color: 'var(--c-orange)', borderColor: tint('var(--c-orange)', 30), background: 'transparent', fontSize: 13,
                         }}>{doc?.name_th ?? d}</Tag>
                       )
                     })}
                   </div>
                 )}
-                {detailModal.prNote && <span style={{ color: 'var(--app-text-2)' }}>{detailModal.prNote}</span>}
+                {detailModal.prNote && <span style={{ color: 'var(--ink-2)' }}>{detailModal.prNote}</span>}
               </Descriptions.Item>
             )}
             {detailModal.replacementNote && (
-              <Descriptions.Item label={<span style={{ color: '#f472b6' }}><SwapOutlined style={{ marginRight: 4 }} />ซื้อทดแทน</span>} span={2}
-                styles={{ content: { color: '#f472b6', whiteSpace: 'pre-wrap' } }}>
+              <Descriptions.Item label={<span style={{ color: 'var(--c-pink)' }}><SwapOutlined style={{ marginRight: 4 }} />ซื้อทดแทน</span>} span={2}
+                styles={{ content: { color: 'var(--c-pink)', whiteSpace: 'pre-wrap' } }}>
                 {detailModal.replacementNote}
               </Descriptions.Item>
             )}
@@ -3238,7 +3012,7 @@ const PageContent = () => {
               <Descriptions.Item label="ส่งคืนครุภัณฑ์เดิม" span={2}>
                 <Tag style={{
                   color: REPLACEMENT_HANDOVER_CONFIG[detailModal.replacementHandover].color,
-                  borderColor: REPLACEMENT_HANDOVER_CONFIG[detailModal.replacementHandover].color + '55',
+                  borderColor: tint(REPLACEMENT_HANDOVER_CONFIG[detailModal.replacementHandover].color, 33),
                   background: 'transparent',
                 }}>
                   {REPLACEMENT_HANDOVER_CONFIG[detailModal.replacementHandover].label}
@@ -3250,7 +3024,7 @@ const PageContent = () => {
                 <Tag color={detailModal.itHeadApproval.status === 'approved' ? 'success' : 'error'}>
                   {detailModal.itHeadApproval.status === 'approved' ? 'อนุมัติ' : 'ปฏิเสธ'}
                 </Tag>
-                <span style={{ color: 'var(--app-text-2)', fontSize: 11, marginLeft: 8 }}>{detailModal.itHeadApproval.note}</span>
+                <span style={{ color: 'var(--ink-2)', fontSize: 13, marginLeft: 8 }}>{detailModal.itHeadApproval.note}</span>
               </Descriptions.Item>
             )}
             {detailModal.missionHeadApproval && (
@@ -3258,21 +3032,21 @@ const PageContent = () => {
                 <Tag color={detailModal.missionHeadApproval.status === 'approved' ? 'success' : 'error'}>
                   {detailModal.missionHeadApproval.status === 'approved' ? 'อนุมัติ' : 'ปฏิเสธ'}
                 </Tag>
-                <span style={{ color: 'var(--app-text-2)', fontSize: 11, marginLeft: 8 }}>{detailModal.missionHeadApproval.note}</span>
+                <span style={{ color: 'var(--ink-2)', fontSize: 13, marginLeft: 8 }}>{detailModal.missionHeadApproval.note}</span>
               </Descriptions.Item>
             )}
             {detailModal.resolvedNote && (
               <Descriptions.Item label="ผลสำเร็จ" span={2}
-                styles={{ content: { color: '#6ee7b7', whiteSpace: 'pre-wrap' } }}>
+                styles={{ content: { color: 'var(--c-green)', whiteSpace: 'pre-wrap' } }}>
                 {detailModal.resolvedNote}
-                {detailModal.resolvedDate && <span style={{ color: 'var(--app-text-3)', marginLeft: 8 }}>({detailModal.resolvedDate})</span>}
+                {detailModal.resolvedDate && <span style={{ color: 'var(--ink-2)', marginLeft: 8 }}>({detailModal.resolvedDate})</span>}
               </Descriptions.Item>
             )}
               </Descriptions>
 
               {(detailImagesLoading || detailImages.length > 0) && (
                 <div style={{ marginTop: 16 }}>
-                  <Text style={{ color: 'var(--app-text-2)', fontSize: 12, display: 'block', marginBottom: 8 }}>ภาพถ่ายอาการ</Text>
+                  <Text style={{ color: 'var(--ink-2)', fontSize: 14, display: 'block', marginBottom: 8 }}>ภาพถ่ายอาการ</Text>
                   {detailImagesLoading ? (
                     <Spin size="small" />
                   ) : (
@@ -3284,7 +3058,7 @@ const PageContent = () => {
                             src={withBase(`/api/v1/it/repair-request-images/${img.it_repair_request_image_id}/file`)}
                             width={96}
                             height={96}
-                            style={{ objectFit: 'cover', borderRadius: 6, border: '1px solid #334155' }}
+                            style={{ objectFit: 'cover', borderRadius: 6, border: '1px solid var(--line)' }}
                           />
                         ))}
                       </Space>
@@ -3300,7 +3074,7 @@ const PageContent = () => {
       <Modal
         title={
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <PrinterOutlined style={{ color: '#a78bfa' }} />
+            <PrinterOutlined style={{ color: 'var(--c-violet)' }} />
             ใบส่งซ่อม {printSlip?.id}
           </span>
         }
@@ -3321,13 +3095,5 @@ const PageContent = () => {
 }
 
 export default function Page() {
-  const { mode } = useThemeMode()
-  const isDark = mode === 'dark'
-  return (
-    <ConfigProvider theme={{ algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { colorPrimary: '#7c3aed', borderRadius: 8 } }}>
-      <App>
-        <PageContent />
-      </App>
-    </ConfigProvider>
-  )
+  return <CleanTheme><PageContent /></CleanTheme>
 }
