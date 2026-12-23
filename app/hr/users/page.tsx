@@ -366,12 +366,12 @@ const PageContent = () => {
           submajor_id: editing.submajor_id ?? '',
           ...values,
         }
-        console.log('[PUT] /api/v1/users/' + editing.id, body)
-        await apiFetch(`/api/users/${editing.id}`, {
+        const saved = await apiFetch(`/api/users/${editing.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         })
+        if (!saved?.success) { message.error(saved?.message || 'บันทึกข้อมูลไม่สำเร็จ'); return }   // ค้างฟอร์มไว้ให้แก้
         message.success('แก้ไขข้อมูลสำเร็จ')
         const photoErr = await savePhotoDraft(editing.id)
         if (photoErr) message.warning(`บันทึกข้อมูลแล้ว แต่${photoErr}`)
@@ -385,6 +385,7 @@ const PageContent = () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(values),
         })
+        if (!created?.success) { message.error('เพิ่มผู้ใช้งานไม่สำเร็จ ตรวจว่าเลขบัตรประชาชนไม่ซ้ำกับคนอื่น'); return }
         message.success('เพิ่มผู้ใช้งานสำเร็จ')
         // รูปต้องส่งหลังได้ id ของบุคลากรใหม่
         const newId = Number(created?.data?.id)
