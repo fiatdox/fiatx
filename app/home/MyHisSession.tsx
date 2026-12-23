@@ -5,8 +5,8 @@ import React, { useEffect, useState } from 'react'
 import { Alert, App, Button, Checkbox, ConfigProvider, Modal, Skeleton } from 'antd'
 import { DesktopOutlined, ReloadOutlined, UnlockOutlined } from '@ant-design/icons'
 
-interface Session { onlineid: string; login: string; computername: string | null; department: string | null; login_time: string | null }
-interface Mine { reason: 'no_id' | 'no_match' | 'name_mismatch' | null; blocked: number; sessions: Session[] }
+interface Session { onlineid: string; login: string; computername: string | null; department: string | null; login_time: string | null; /** ชื่อใน HOSxP เมื่อไม่ตรงกับผู้ใช้ (บัญชีใช้ร่วมกัน/คนอื่นใช้ต่อ) */ other_name: string | null }
+interface Mine { reason: 'no_id' | 'no_match' | null; sessions: Session[] }
 
 const API = '/api/v1/his/my-sessions'
 const read = async <T,>(res: Response): Promise<T> => {
@@ -22,7 +22,6 @@ const fmtTime = (v: string | null) => {
 const REASON: Record<NonNullable<Mine['reason']>, string> = {
   no_id: 'ทะเบียนบุคลากรของคุณยังไม่มีเลขบัตรประชาชนที่ถูกต้อง',
   no_match: 'ไม่พบล็อกอิน HOSxP ที่เลขบัตรประชาชนตรงกับคุณ',
-  name_mismatch: 'พบล็อกอินที่เลขบัตรตรงกัน แต่ชื่อใน HOSxP ไม่ตรงกับคุณ',
 }
 
 function Body({ onDone }: { onDone: () => void }) {
@@ -32,7 +31,7 @@ function Body({ onDone }: { onDone: () => void }) {
   const [picked, setPicked] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
 
-  const apply = (x: Mine) => { setMine(x); setError(null); setPicked(x.sessions.map(v => v.onlineid)) }
+  const apply = (x: Mine) => { setMine(x); setError(null); setPicked(x.sessions.filter(v => !v.other_name).map(v => v.onlineid)) }   // บัญชีที่ชื่อไม่ตรงต้องเลือกเอง
   useEffect(() => {
     let alive = true
     fetchMine().then(x => { if (alive) apply(x) }, e => { if (alive) setError((e as Error).message) })
@@ -65,7 +64,7 @@ function Body({ onDone }: { onDone: () => void }) {
     return (
       <Alert
         type="success" showIcon title="ไม่มีล็อกอิน HOSxP ของคุณค้างอยู่" action={again}
-        description={mine.blocked ? 'คุณมีล็อกอินอื่นที่ชื่อไม่ตรงกัน ถ้ายังเข้าไม่ได้ กรุณาติดต่องานคอมพิวเตอร์' : 'ถ้ายังล็อกอินไม่ได้ ให้ตรวจชื่อผู้ใช้และรหัสผ่าน หรือติดต่องานคอมพิวเตอร์'}
+        description="ถ้ายังล็อกอินไม่ได้ ให้ตรวจชื่อผู้ใช้และรหัสผ่าน หรือติดต่องานคอมพิวเตอร์"
       />
     )
   }
@@ -79,11 +78,12 @@ function Body({ onDone }: { onDone: () => void }) {
             <Checkbox
               key={v.onlineid} checked={on} disabled={busy}
               onChange={e => setPicked(p => (e.target.checked ? [...p, v.onlineid] : p.filter(x => x !== v.onlineid)))}
-              style={{ padding: '12px 14px', border: `2px solid ${on ? '#0f766e' : '#94a3b8'}`, borderRadius: 10, width: '100%' }}
+              style={{ padding: '12px 14px', border: `1px solid ${on ? '#0f766e' : 'var(--app-border-strong)'}`, borderRadius: 12, width: '100%', background: on ? 'rgba(15, 118, 110, .1)' : undefined }}
             >
               <span style={{ display: 'block', fontSize: 16, fontWeight: 700, color: 'var(--app-text)' }}><DesktopOutlined /> {v.computername || 'ไม่ทราบชื่อเครื่อง'}</span>
               <span style={{ display: 'block', fontSize: 14, color: 'var(--app-text)' }}>ล็อกอิน {v.login}{v.department ? ` · ${v.department}` : ''}</span>
               <span style={{ display: 'block', fontSize: 14, color: 'var(--app-text)' }}>เข้าใช้เมื่อ {fmtTime(v.login_time)}</span>
+              {v.other_name && <span style={{ display: 'block', marginTop: 6, padding: '6px 10px', borderRadius: 8, fontSize: 14, color: 'var(--app-text)', background: 'rgba(245, 158, 11, .18)' }}>ล็อกอินนี้ใน HOSxP ชื่อ &quot;{v.other_name}&quot; อาจมีคนอื่นใช้อยู่ เลือกเมื่อแน่ใจเท่านั้น</span>}
             </Checkbox>
           )
         })}

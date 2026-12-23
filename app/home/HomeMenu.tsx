@@ -54,23 +54,34 @@ const writePins = (pins: string[]) => {
   window.dispatchEvent(new Event(PIN_EVENT))
 }
 
-export function HomeMenu({ groups, onOpen }: { groups: ShortcutGroup[]; onOpen: (s: Shortcut) => void }) {
-  const pins = parsePins(useSyncExternalStore(subscribe, snapshot, serverSnapshot))
+const NO_KEYS: string[] = []
+
+/** locked = เมนูที่ปักไว้ให้เสมอตามหน้าที่ (แสดงก่อน เลิกปักไม่ได้ นับรวมใน MAX_PINS)
+ *  preview = ADMIN กำลังดูแบบผู้ใช้คนอื่น: กดเข้าเมนู/ปักหมุดไม่ได้ และไม่แสดง "ทำบ่อย" (หมุดจำไว้ในเครื่องของเจ้าตัว ไม่รู้ว่าปักอะไรไว้) */
+export function HomeMenu({ groups, onOpen, preview = false, locked = NO_KEYS }: { groups: ShortcutGroup[]; onOpen: (s: Shortcut) => void; preview?: boolean; locked?: string[] }) {
+  const saved = parsePins(useSyncExternalStore(subscribe, snapshot, serverSnapshot))
   const [tab, setTab] = useState<string | null>(null)
   const dark = useThemeMode().mode === 'dark'
 
   const all = new Map(groups.flatMap(g => g.items.map(i => [i.key, i] as const)))
+  const forced = locked.filter(k => all.has(k))
+  const room = MAX_PINS - forced.length
+  // ที่ผู้ใช้ปักเอง (เฉพาะเมนูที่ยังเห็นอยู่) — เกินที่ว่างแสดงอันล่าสุด
+  const own = saved.filter(k => all.has(k) && !forced.includes(k)).slice(-room)
+  const pins = [...forced, ...own]
   const quick = pins.map(k => all.get(k)).filter((x): x is Shortcut => !!x)
   const active = groups.find(g => g.key === tab) ?? groups[0]
+  if (!active) return <div className={s.secHint} style={{ padding: 16 }}>ไม่มีเมนูที่ใช้ได้</div>
 
   const togglePin = (key: string) => {
-    if (pins.includes(key)) writePins(pins.filter(k => k !== key))
-    else writePins([...pins.filter(k => all.has(k)), key].slice(-MAX_PINS))
+    if (forced.includes(key)) return
+    if (own.includes(key)) writePins(own.filter(k => k !== key))
+    else writePins([...own, key].slice(-room))
   }
 
   return (
     <>
-      <section className={s.sec} aria-labelledby="home-quick">
+      {!preview && <section className={s.sec} aria-labelledby="home-quick">
         <div className={s.secHead}>
           <h2 id="home-quick" className={s.secTitle}>ทำบ่อย</h2>
           <span className={s.secHint}>กด ☆ ที่เมนูด้านล่างเพื่อปักหมุดไว้ตรงนี้ (สูงสุด {MAX_PINS} เมนู)</span>
@@ -92,7 +103,7 @@ export function HomeMenu({ groups, onOpen }: { groups: ShortcutGroup[]; onOpen: 
             ยังไม่ได้ปักหมุดเมนู กด ☆ หลังชื่อเมนูด้านล่างเพื่อเพิ่มเมนูที่ใช้บ่อย
           </div>
         )}
-      </section>
+      </section>}
 
       <section className={s.sec} aria-labelledby="home-all">
         <div className={s.secHead}>
@@ -116,24 +127,25 @@ export function HomeMenu({ groups, onOpen }: { groups: ShortcutGroup[]; onOpen: 
         <div className={s.list} role="list">
           {active.items.map(a => {
             const pinned = pins.includes(a.key)
+            const isForced = forced.includes(a.key)
             return (
               <div key={a.key} className={s.item} role="listitem" style={{ ['--c' as string]: a.color }}>
-                <button type="button" className={s.itemMain} onClick={() => onOpen(a)}>
+                <button type="button" className={s.itemMain} disabled={preview} onClick={() => onOpen(a)}>
                   <span className={s.itemIcon} aria-hidden>{a.icon}</span>
                   <span className={s.itemText}>
                     <span className={s.itemLabel}>{a.label}</span>
                     {a.desc && <span className={s.itemDesc}>{a.desc}</span>}
                   </span>
                 </button>
-                <button
+                {!preview && <button
                   type="button" className={`${s.star} ${pinned ? s.starOn : ''}`}
-                  aria-pressed={pinned}
-                  aria-label={pinned ? `เลิกปักหมุด ${a.label}` : `ปักหมุด ${a.label} ไว้ที่ทำบ่อย`}
-                  title={pinned ? 'เลิกปักหมุด' : 'ปักหมุดไว้ที่ทำบ่อย'}
+                  aria-pressed={pinned} disabled={isForced}
+                  aria-label={isForced ? `${a.label} ปักหมุดไว้ให้หัวหน้าเสมอ` : pinned ? `เลิกปักหมุด ${a.label}` : `ปักหมุด ${a.label} ไว้ที่ทำบ่อย`}
+                  title={isForced ? 'ปักหมุดไว้ให้หัวหน้าเสมอ' : pinned ? 'เลิกปักหมุด' : 'ปักหมุดไว้ที่ทำบ่อย'}
                   onClick={() => togglePin(a.key)}
                 >
                   {pinned ? <StarFilled /> : <StarOutlined />}
-                </button>
+                </button>}
               </div>
             )
           })}

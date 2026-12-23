@@ -29,6 +29,7 @@ import { SkBlock } from '../components/Skeleton'
 import hs from './home.module.css'
 import { HomeMenu, MY_HIS_SESSION_KEY, type ShortcutGroup } from './HomeMenu'
 import { MyHisSessionModal } from './MyHisSession'
+import { ViewAs, type ViewState } from './ViewAs'
 import { LicenseNoField, fetchLicenseRule, needsLicense, type LicenseRule } from '../components/LicenseNoField'
 import { ConsentBox, fetchConsentTerm, type ConsentTerm } from '../components/UserConsent'
 import dayjs from 'dayjs'
@@ -81,6 +82,9 @@ const ICON_MAP: Record<string, React.ReactNode> = {
 // กฎสิทธิ์ส่วนกลางอยู่ที่ app/lib/menuAccess.ts (ชุดเดียวกับเมนูหลักใน Navbar)
 // ไทล์ที่ route ยังไม่มีกฎในไฟล์นั้น กำหนด roles เพิ่มได้ที่ตัวไทล์เอง
 
+/** เมนูที่ปักหมุดไว้ให้หัวหน้าหน่วย/ผอ. เสมอ (อยู่หน้าสุดของ "ทำบ่อย" เลิกปักไม่ได้) */
+const HEAD_PINS = ['/hr/leave/approval']
+
 const ADMIN_ROLES = ['ADMIN', 'CHIEF_GROUP_IT']
 
 const SHORTCUT_GROUPS: ShortcutGroup[] = [
@@ -100,7 +104,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { key: '/accounting/salary', icon: <FaMoneyCheckAlt />, label: 'สลิปเงินเดือน', desc: 'ดูและดาวน์โหลดสลิปเงินเดือน', color: '#22c55e' },
       { key: MY_HIS_SESSION_KEY, icon: <FaUnlockAlt />, label: 'Clear User Session HOSxP', desc: 'ล็อกอิน HOSxP ไม่ได้เพราะค้างอยู่ เคลียร์ของตัวเอง', color: '#b45309' },
       { key: USER_REQUEST_KEY, icon: <FaKey />, label: 'ขอรหัสผู้ใช้งาน HOSxP ฯลฯ', desc: 'HOSxP ระบบพัสดุ Wi-Fi และระบบอื่น', color: '#2563eb' },
-      { key: '/information-technology/dev-request', icon: <FaCode />, label: 'ขอพัฒนาระบบ', desc: 'ขอระบบใหม่ ปรับปรุงระบบ หรือรายงาน พร้อมแนบเอกสาร', color: '#0f766e' },
+      { key: '/information-technology/dev-request', icon: <FaCode />, label: 'ขอพัฒนาระบบ', desc: 'ขอระบบใหม่ หรือปรับปรุงแก้ไขระบบเดิม พร้อมแนบเอกสาร', color: '#0f766e' },
       { key: '/medical-data/statistics-request', icon: <FaHospital />, label: 'ขอข้อมูลทางการแพทย์', desc: 'ขอข้อมูลสถิติจากระบบโรงพยาบาล', color: '#ec4899' },
     ],
   },
@@ -117,12 +121,13 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { key: '/general/assets/donation-review', icon: <FaUserShield />, label: 'พิจารณาอนุมัติบริจาค', desc: 'พิจารณาคำขอรับบริจาคครุภัณฑ์', color: '#8b5cf6' },
       { key: '/general/assets/donation-registration', icon: <FaWarehouse />, label: 'ขึ้นทะเบียนครุภัณฑ์บริจาค', desc: 'ลงทะเบียนครุภัณฑ์ที่ได้รับบริจาค', color: '#0d9488' },
       { key: '/medical-data/statistics-review', icon: <FaClipboardList />, label: 'ตรวจสอบคำขอข้อมูลสถิติ', desc: 'ตรวจและอนุมัติคำขอข้อมูล', color: '#ec4899' },
+      { key: '/accounting/salary-ids', icon: <FaIdCard />, label: 'เลขที่เงินเดือนบุคลากร', desc: 'จัดการเลขที่เงินเดือน', color: '#22c55e', roles: SALARY_ID_ROLES },
     ],
   },
   {
-    key: 'manage',
-    title: 'เครื่องมือผู้ดูแล',
-    hint: 'เฉพาะผู้ดูแลระบบ / หัวหน้างาน',
+    key: 'hr',
+    title: 'งานบุคลากร (HR)',
+    hint: 'ข้อมูลบุคลากรและการลาของทั้งโรงพยาบาล เฉพาะผู้ที่ได้รับสิทธิ์',
     items: [
       { key: '/hr/dashboard', icon: <FaTachometerAlt />, label: 'Dashboard ทรัพยากรบุคคล', desc: 'ภาพรวมกำลังคนของโรงพยาบาล', color: '#0ea5e9', roles: ['ADMIN', 'HR'] },
       { key: '/hr/leave/status', icon: <FaClipboardList />, label: 'สรุปการลาตามปีงบประมาณ', desc: 'สรุปวันลาทุกคนตามปีงบประมาณ', color: '#10b981', roles: ['ADMIN', 'HR'] },
@@ -133,7 +138,13 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { key: '/hr/leave/balance', icon: <FaUmbrellaBeach />, label: 'วันลาสะสม', desc: 'วันลาพักผ่อนสะสมรายบุคคล', color: '#14b8a6' },
       { key: '/hr/leave/balance-audit', icon: <FaClipboardList />, label: 'ตรวจแก้วันลาสะสม', desc: 'ตรวจและแก้ไขยอดวันลาสะสม', color: '#047857' },
       { key: '/hr/leave/balance-transfer', icon: <FaClipboardList />, label: 'ตรวจสอบการโอนยอดวันลาสะสม', desc: 'ตรวจยอดยกมาปีงบประมาณใหม่', color: '#0e7490' },
-      { key: '/accounting/salary-ids', icon: <FaIdCard />, label: 'เลขที่เงินเดือนบุคลากร', desc: 'จัดการเลขที่เงินเดือน', color: '#22c55e', roles: SALARY_ID_ROLES },
+    ],
+  },
+  {
+    key: 'manage',
+    title: 'ดูแลระบบ / IT',
+    hint: 'บัญชีผู้ใช้ สิทธิ์ ความปลอดภัย และภาพรวมงาน IT',
+    items: [
       // เจ้าหน้าที่ IT ทุกระดับ / ผอ. — สิทธิ์ตาม menuAccess (role + MENU_DIRECTOR_ALSO)
       { key: '/information-technology/executive-dashboard', icon: <FaChartLine />, label: 'Dashboard ความเสี่ยงและทรัพย์สิน IT', desc: 'ภาพรวมความเสี่ยงและทรัพย์สิน IT', color: '#0f766e' },
       { key: '/information-technology/hait', icon: <FaMicrochip />, label: 'ภาพรวม HAIT', desc: 'ความคืบหน้าเอกสาร HAIT รายหัวข้อ', color: '#6366f1' },
@@ -261,15 +272,19 @@ const PageContent = () => {
 
   // กรองไทล์ตามสิทธิ์ แล้วตัดกลุ่มที่ไม่เหลือไทล์ทิ้ง — null = ยังรู้สิทธิ์ไม่ครบ
   // ต้องรอให้ครบทุกอย่างก่อนค่อยแสดงทีเดียว ไม่งั้นไทล์จะโผล่/หายทีละชุดตามคำตอบที่ทยอยมา
-  const visibleGroups = userRoles && access
+  // ADMIN เลือกดูแบบผู้ใช้คนอื่น — ใช้สิทธิ์ของคนนั้นกรองแทน (สวิตช์ปิดโมดูลเป็นค่าเดียวกันทุกคน)
+  const [view, setView] = useState<ViewState>(null)
+  const viewing = view !== null
+  const eff = view === 'pending' ? null : view ?? (userRoles && access ? { roles: userRoles, isLeaveApprover: access.isLeaveApprover, isDirector: access.isDirector } : null)
+  const visibleGroups = eff && access
     ? SHORTCUT_GROUPS
       .map(g => ({
         ...g,
         items: g.items.filter(it => {
           if (!isRouteEnabled(it.key, access.disabledModules)) return false
-          if (it.supervisor) return access.isLeaveApprover
-          if (it.roles) return it.roles.some(r => userRoles.includes(r))
-          return canSeeMenu(it.key, userRoles, access.isLeaveApprover, access.disabledModules, access.isDirector)
+          if (it.supervisor) return eff.isLeaveApprover
+          if (it.roles) return it.roles.some(r => eff.roles.includes(r))
+          return canSeeMenu(it.key, eff.roles, eff.isLeaveApprover, access.disabledModules, eff.isDirector)
         }),
       }))
       .filter(g => g.items.length > 0)
@@ -518,6 +533,10 @@ const PageContent = () => {
         )}
 
         {/* ── ทำบ่อย + เมนูทั้งหมด (แสดงตามสิทธิ์) ── */}
+        {userRoles?.includes('ADMIN') && (
+          <ViewAs view={view} menuCount={visibleGroups?.reduce((n, g) => n + g.items.length, 0) ?? 0} onChange={setView} />
+        )}
+
         {!visibleGroups && (
           <div style={{ marginBottom: 24 }} role="status" aria-busy="true">
             <SkBlock w={140} h={16} style={{ marginBottom: 14 }} />
@@ -533,7 +552,7 @@ const PageContent = () => {
           </div>
         )}
         {visibleGroups && (
-          <HomeMenu groups={visibleGroups} onOpen={a => (a.key === USER_REQUEST_KEY ? openRequest() : a.key === MY_HIS_SESSION_KEY ? setSessionOpen(true) : router.push(a.key))} />
+          <HomeMenu key={view && view !== 'pending' ? view.id : 'me'} groups={visibleGroups} preview={viewing} locked={access?.isHead ? HEAD_PINS : undefined} onOpen={a => (a.key === USER_REQUEST_KEY ? openRequest() : a.key === MY_HIS_SESSION_KEY ? setSessionOpen(true) : router.push(a.key))} />
         )}
         <MyHisSessionModal open={sessionOpen} onClose={() => setSessionOpen(false)} />
 

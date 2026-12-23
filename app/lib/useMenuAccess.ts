@@ -11,6 +11,8 @@ export interface ServerMenuAccess {
   isLeaveApprover: boolean
   /** ผอ. / รักษาการ ผอ. — มาจาก hr_settings ไม่ใช่ role */
   isDirector: boolean
+  /** เป็นหัวหน้า/รักษาการของหน่วยใดหน่วยหนึ่ง หรือ ผอ. จริง — ไม่นับ ADMIN ที่อนุมัติได้เพราะ role */
+  isHead: boolean
   /** route_prefix ของโมดูลที่ผู้ดูแลระบบปิดการมองเห็นไว้ (/account/modules) */
   disabledModules: string[]
 }
@@ -26,7 +28,9 @@ const fetchAccess = async (): Promise<ServerMenuAccess> => {
     getJson('/api/v1/hr/leave-approver-check'),
     getJson('/api/v1/modules/disabled'),
   ])
+  const a = approver?.success ? approver.data : null
   return {
+    isHead: !!a && (!!a.is_director || [a.missions, a.majors, a.submajors].some(x => Array.isArray(x) && x.length > 0)),
     isLeaveApprover: approver?.success ? !!approver.data?.is_approver : false,
     isDirector: approver?.success ? !!approver.data?.is_director : false,
     // ถามไม่สำเร็จถือว่าไม่มีโมดูลไหนถูกปิด — สวิตช์นี้คุมการมองเห็น ไม่ได้กั้นสิทธิ์
