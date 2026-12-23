@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import Cookies from 'js-cookie'
 import Link from 'next/link'
 import {
-  Alert, App, Button, ConfigProvider, DatePicker, Drawer, Form, Input, Progress, Segmented, Select, Skeleton, Slider, Table, Tabs, Tag, theme,
+  Alert, App, Button, ConfigProvider, DatePicker, Drawer, Form, Input, Progress, Segmented, Select, Skeleton, Slider, Table, Tabs, Tag,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { BarChartOutlined, DesktopOutlined, HomeOutlined, ReloadOutlined, SaveOutlined, SearchOutlined, SettingOutlined } from '@ant-design/icons'
@@ -15,7 +15,7 @@ import Breadcrumb from '@/app/components/AppBreadcrumb'
 import { useThemeMode } from '@/app/components/ThemeProvider'
 import s from '@/app/components/board/board.module.css'
 import {
-  API, DetailBody, PRIORITY, STATUS, STATUS_ORDER, StatusTag, TYPE, fetchDetail, fmtDate, readJson,
+  API, DetailBody, devTheme, PRIORITY, STATUS, STATUS_ORDER, StatusTag, TYPE, fetchDetail, fmtDate, readJson,
   type DevDetail, type DevListItem, type Priority, type Status,
 } from '../shared'
 import { PlanEditor, type DevTask } from '../gantt'
@@ -321,11 +321,7 @@ export default function DevRequestManagePage() {
   const { mode } = useThemeMode()
   const dark = mode === 'dark'
   return (
-    <ConfigProvider theme={{
-      algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
-      token: { colorPrimary: '#006a5a', borderRadius: 8 },
-      components: { Segmented: { itemSelectedBg: '#006a5a', itemSelectedColor: '#ffffff', trackBg: dark ? '#0b1324' : '#dfe7ee', itemColor: dark ? '#cbd5e1' : '#334155', itemHoverColor: dark ? '#ffffff' : '#0f172a', trackPadding: 3 } },
-    }}>
+    <ConfigProvider theme={devTheme(dark)}>
       <App>
         <PageContent />
       </App>

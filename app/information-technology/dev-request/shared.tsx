@@ -1,8 +1,8 @@
 'use client'
 // ระบบขอพัฒนาระบบ — ส่วนที่หน้าผู้ขอ (/information-technology/dev-request) และหลังบ้าน (/manage) ใช้ร่วมกัน
 import React, { useState } from 'react'
-import { Alert, App, Button, Descriptions, Empty, Popconfirm, Progress, Tag, Timeline, Upload } from 'antd'
-import type { UploadProps } from 'antd'
+import { Alert, App, Button, Descriptions, Empty, Popconfirm, Progress, Tag, Timeline, Upload, theme } from 'antd'
+import type { ThemeConfig, UploadProps } from 'antd'
 import {
   DeleteOutlined, FileExcelOutlined, FileOutlined, FileImageOutlined, FilePdfOutlined, FilePptOutlined, FileWordOutlined, UploadOutlined,
 } from '@ant-design/icons'
@@ -10,6 +10,26 @@ import { PlanView, type DevTask } from './gantt'
 import s from '@/app/components/board/board.module.css'
 
 export const API = '/api/v1/it/dev-requests'
+
+/** ชุดสีของหน้าขอพัฒนาระบบทุกหน้า — โหมดมืดใช้เขียวสว่างกับเส้น/ลิงก์ และเขียวเข้มพอสำหรับตัวหนังสือขาวบนปุ่ม (เขียว #006a5a จมไปกับพื้นมืด) */
+export const devTheme = (dark: boolean): ThemeConfig => {
+  const solid = dark ? '#0f766e' : '#006a5a'
+  const filled = { colorPrimary: solid, colorPrimaryHover: dark ? '#0b7f75' : '#00574a', colorPrimaryActive: dark ? '#115e59' : '#00463c' }
+  return {
+    algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
+    token: {
+      borderRadius: 8, colorPrimary: dark ? '#2dd4bf' : '#006a5a',
+      colorText: dark ? '#f1f5f9' : '#0f172a', colorTextDescription: dark ? '#cbd5e1' : '#475569', colorTextPlaceholder: dark ? '#a9b8cc' : '#5b6b80',
+      colorBorder: dark ? '#7b8ca3' : '#64748b',
+      ...(dark ? { colorBgContainer: '#111c30', colorBgElevated: '#1e293b', colorLink: '#5eead4', colorLinkHover: '#99f6e4', colorError: '#f87171' } : {}),
+    },
+    components: {
+      Button: { ...filled, ...(dark ? { colorError: '#f87171' } : {}) },
+      DatePicker: filled,
+      Segmented: { itemSelectedBg: solid, itemSelectedColor: '#ffffff', trackBg: dark ? '#0b1324' : '#dfe7ee', itemColor: dark ? '#cbd5e1' : '#334155', itemHoverColor: dark ? '#ffffff' : '#0f172a', trackPadding: 3 },
+    },
+  }
+}
 export const ACCEPT = '.doc,.docx,.xls,.xlsx,.ppt,.pptx,.pdf'
 export const ACCEPT_EXT = ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'pdf']
 export const MAX_BYTES = 10 * 1024 * 1024
@@ -33,9 +53,11 @@ export const STATUS_ORDER: Status[] = ['pending', 'reviewing', 'approved', 'in_p
 /** ขั้นตอนหลัก (ใช้แสดงแถบขั้นตอน) */
 export const FLOW: Status[] = ['pending', 'reviewing', 'approved', 'in_progress', 'testing', 'done']
 
+/** ประเภทที่ยื่นใหม่ได้ — รายงาน/ข้อมูลมีระบบขอข้อมูลแยกต่างหาก · ป้าย report/other คงไว้แสดงคำขอเก่า */
+export const NEW_TYPES: ReqType[] = ['new', 'improve']
 export const TYPE: Record<ReqType, { label: string; hint: string }> = {
   new: { label: 'ระบบใหม่', hint: 'ยังไม่มีระบบนี้ ต้องการให้สร้างขึ้นใหม่' },
-  improve: { label: 'ปรับปรุงระบบเดิม', hint: 'เพิ่มหรือแก้ไขความสามารถของระบบที่ใช้อยู่' },
+  improve: { label: 'ปรับปรุง/แก้ไขระบบเดิม', hint: 'เพิ่มหรือแก้ไขความสามารถของระบบที่ใช้อยู่' },
   report: { label: 'รายงาน/ข้อมูล', hint: 'ต้องการรายงาน หน้าสรุป หรือดึงข้อมูล' },
   other: { label: 'อื่น ๆ', hint: 'ความต้องการด้านระบบอื่น ๆ' },
 }

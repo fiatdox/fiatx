@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from 'react'
 import Cookies from 'js-cookie'
 import {
-  Alert, App, Button, ConfigProvider, DatePicker, Drawer, Form, Input, Popconfirm, Progress, Radio, Skeleton, Upload, theme,
+  Alert, App, Button, ConfigProvider, DatePicker, Drawer, Form, Input, Popconfirm, Progress, Radio, Skeleton, Upload,
 } from 'antd'
 import type { UploadFile } from 'antd'
 import { CodeOutlined, DesktopOutlined, HomeOutlined, InboxOutlined, PlusOutlined, ReloadOutlined, StopOutlined } from '@ant-design/icons'
@@ -14,7 +14,7 @@ import Breadcrumb from '@/app/components/AppBreadcrumb'
 import { useThemeMode } from '@/app/components/ThemeProvider'
 import s from '@/app/components/board/board.module.css'
 import {
-  ACCEPT, API, DetailBody, MAX_FILES, STATUS, StatusTag, TYPE, checkFile, fetchDetail, fmtDate, readJson,
+  ACCEPT, API, DetailBody, MAX_FILES, NEW_TYPES, STATUS, StatusTag, TYPE, checkFile, devTheme, fetchDetail, fmtDate, readJson,
   type DevDetail, type DevListItem, type ReqType,
 } from './shared'
 
@@ -35,7 +35,8 @@ function CreateDrawer({ open, onClose, onCreated }: { open: boolean; onClose: ()
   const [form] = Form.useForm<FormValues>()
   const [files, setFiles] = useState<UploadFile[]>([])
   const [sending, setSending] = useState<string | null>(null)
-  const type = Form.useWatch('request_type', form)
+  const type = Form.useWatch('request_type', form) ?? 'new'
+  const dark = useThemeMode().mode === 'dark'
 
   const close = () => {
     if (!form.isFieldsTouched() && !files.length) return onClose()
@@ -97,14 +98,18 @@ function CreateDrawer({ open, onClose, onCreated }: { open: boolean; onClose: ()
     >
       <Form
         form={form} layout="vertical" initialValues={{ request_type: 'new' }}
-        requiredMark={(label, { required }) => <>{label}{required && <span style={{ color: '#dc2626', marginInlineStart: 4 }} aria-hidden>*</span>}</>}
+        requiredMark={(label, { required }) => <>{label}{required && <span style={{ color: dark ? '#fca5a5' : '#b91c1c', marginInlineStart: 4 }} aria-hidden>*</span>}</>}
       >
         <Form.Item name="request_type" label="ประเภทคำขอ" rules={[{ required: true }]}>
           <Radio.Group style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
-            {(Object.keys(TYPE) as ReqType[]).map(k => (
-              <Radio.Button key={k} value={k} style={{ height: 'auto', padding: '8px 12px', lineHeight: 1.4, borderRadius: 8, borderInlineStartWidth: 1 }}>
-                <b style={{ display: 'block' }}>{TYPE[k].label}</b>
-                <span style={{ fontSize: 12, opacity: .75 }}>{TYPE[k].hint}</span>
+            {NEW_TYPES.map(k => (
+              <Radio.Button key={k} value={k} style={{
+                height: 'auto', padding: '10px 14px', lineHeight: 1.45, borderRadius: 10, borderInlineStartWidth: 1,
+                // ตัวที่เลือก = พื้นเขียวทึบ ตัวหนังสือขาว เห็นชัดทั้งโหมดสว่างและมืด
+                ...(type === k ? { background: dark ? '#0f766e' : '#006a5a', borderColor: dark ? '#5eead4' : '#00463c', color: '#fff' } : {}),
+              }}>
+                <b style={{ display: 'block', fontSize: 15 }}>{TYPE[k].label}</b>
+                <span style={{ fontSize: 13 }}>{TYPE[k].hint}</span>
               </Radio.Button>
             ))}
           </Radio.Group>
@@ -237,7 +242,7 @@ function PageContent() {
           <div>
             <h1 id="dev-title" className={s.heroTitle}><CodeOutlined /> ขอพัฒนาระบบ</h1>
             <p className={s.heroLead} style={{ fontSize: 16, maxWidth: 560 }}>
-              ต้องการระบบใหม่ ปรับปรุงระบบเดิม หรือรายงาน ยื่นคำขอพร้อมแนบเอกสารประกอบ (Word, Excel, PowerPoint, PDF)
+              ต้องการระบบใหม่ หรือปรับปรุงแก้ไขระบบเดิม ยื่นคำขอพร้อมแนบเอกสารประกอบ (Word, Excel, PowerPoint, PDF)
               แล้วติดตามผลการพิจารณาและความคืบหน้าได้ที่หน้านี้
             </p>
             <div className={s.heroActions}>
@@ -299,7 +304,7 @@ function PageContent() {
 export default function DevRequestPage() {
   const { mode } = useThemeMode()
   return (
-    <ConfigProvider theme={{ algorithm: mode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { colorPrimary: '#006a5a', borderRadius: 8 } }}>
+    <ConfigProvider theme={devTheme(mode === 'dark')}>
       <App>
         <PageContent />
       </App>

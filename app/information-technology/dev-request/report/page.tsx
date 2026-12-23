@@ -3,7 +3,7 @@
 // เฉพาะเจ้าหน้าที่ IT (proxy.ts กั้น URL · backend requireRoles)
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Alert, App, Button, ConfigProvider, Drawer, Progress, Segmented, Select, Skeleton, Table, Tag, Tooltip, theme } from 'antd'
+import { Alert, App, Button, ConfigProvider, Drawer, Progress, Segmented, Select, Skeleton, Table, Tag, Tooltip } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { BarChartOutlined, DesktopOutlined, HomeOutlined, ReloadOutlined, SettingOutlined } from '@ant-design/icons'
 import Navbar from '@/app/components/Navbar'
@@ -12,7 +12,7 @@ import { useThemeMode } from '@/app/components/ThemeProvider'
 import s from '@/app/components/board/board.module.css'
 import r from './report.module.css'
 import {
-  API, DetailBody, PRIORITY, STATUS, StatusTag, TYPE, fetchDetail, fmtDate, readJson,
+  API, DetailBody, devTheme, PRIORITY, STATUS, StatusTag, TYPE, fetchDetail, fmtDate, readJson,
   type DevDetail, type Priority, type ReqType, type Status,
 } from '../shared'
 
@@ -273,11 +273,7 @@ export default function DevRequestReportPage() {
   const { mode } = useThemeMode()
   const dark = mode === 'dark'
   return (
-    <ConfigProvider theme={{
-      algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
-      token: { colorPrimary: '#006a5a', borderRadius: 8 },
-      components: { Segmented: { itemSelectedBg: '#006a5a', itemSelectedColor: '#ffffff', trackBg: dark ? '#0b1324' : '#dfe7ee', itemColor: dark ? '#cbd5e1' : '#334155', itemHoverColor: dark ? '#ffffff' : '#0f172a', trackPadding: 3 } },
-    }}>
+    <ConfigProvider theme={devTheme(dark)}>
       <App>
         <PageContent />
       </App>
