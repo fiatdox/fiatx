@@ -49,6 +49,11 @@ npx tsc --noEmit  # typecheck
    npm run build
    npm run start     # port 5555
    ```
+   หรือรันผ่าน PM2 แทน `npm run start` (`npm i -g pm2`)
+   ```bat
+   pm2 startOrRestart ecosystem.config.cjs --update-env
+   pm2 save
+   ```
 
 ### แก้ปัญหา build
 
