@@ -12,7 +12,13 @@ export interface ViewAccess { id: number; name: string; active: boolean; roles: 
 /** null = ดูของตัวเอง · 'pending' = เลือกแล้วแต่ยังไม่ได้สิทธิ์ (กำลังโหลด) ห้ามแสดงเมนูของตัวเองปนไป */
 export type ViewState = ViewAccess | 'pending' | null
 
-interface UserRow { id: number; is_active?: string; pname?: string; fname?: string; lname?: string; position_name?: string }
+interface UserRow { id: number; is_active?: string; pname?: string; fname?: string; lname?: string; position_name?: string; level_name?: string }
+
+/** ตำแหน่ง + ระดับ เช่น พยาบาลวิชาชีพชำนาญการ · ระดับแบบรหัส (ช 2) เว้นวรรค · ไม่มีระดับหรือเป็น "-" แสดงแค่ตำแหน่ง */
+const positionText = (u: UserRow) => {
+  const [pos, level] = [u.position_name, u.level_name].map(v => { const t = (v ?? '').trim(); return t === '-' ? '' : t })
+  return pos && level ? `${pos}${/\d/.test(level) ? ' ' : ''}${level}` : pos || level
+}
 
 export function ViewAs({ view, menuCount, onChange }: { view: ViewState; menuCount: number; onChange: (v: ViewState) => void }) {
   const [options, setOptions] = useState<{ value: number; label: string }[] | null>(null)
@@ -30,7 +36,7 @@ export function ViewAs({ view, menuCount, onChange }: { view: ViewState; menuCou
       if (!j?.success || !Array.isArray(j.data)) throw new Error()
       setOptions((j.data as UserRow[]).filter(u => u.is_active !== 'N').map(u => ({
         value: Number(u.id),
-        label: `${u.pname ?? ''}${u.fname ?? ''} ${u.lname ?? ''}`.trim() + (u.position_name ? ` · ${u.position_name}` : ''),
+        label: [`${u.pname ?? ''}${u.fname ?? ''} ${u.lname ?? ''}`.trim(), positionText(u)].filter(Boolean).join(' · '),
       })))
       setError(null)
     } catch {
